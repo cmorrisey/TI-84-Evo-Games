@@ -12,7 +12,7 @@ You need four files: `FLAPPY.py`, and `BIRDUP.8xv2`, `BIRDDN.8xv2`, `BIRDKO.8xv2
 
 1. Plug the calculator into the computer with a USB cable that carries data. Turn the calculator on.
 2. In Chrome, open <https://connectevo.ti.com> and click **CONNECT TO CALCULATOR**. Pick the TI-84 Evo.
-3. Click **SEND FILES**, then **SEND TO CALCULATOR**. Choose all four files and send them. When updating, check **Replace existing content**.
+3. Click **SEND FILES**, then **SEND TO CALCULATOR**. Choose all four files. **Set LOCATION to ARCHIVE for the three `BIRD` images** (the Evo refuses images sent to RAM). Leave `FLAPPY` on RAM. Then send them. When updating, check **Replace existing content**.
 4. On the calculator, press `prgm`, open the **Python App**, highlight `FLAPPY`, and run it.
 
 Without the images the game still runs, but with a plain block for a bird and at about half the frame rate.
