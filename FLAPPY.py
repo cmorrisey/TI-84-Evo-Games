@@ -1,5 +1,9 @@
 # FLAPPY for the TI-84 Evo (Python App)
-# Any key = flap.  CLEAR = quit.
+# Any key = flap.  CLEAR = quit.  DEL on the title = speed test.
+#
+# Speed notes: every ti_draw call goes straight to the screen and is
+# slow, so each frame makes as few calls as possible. fill_rect paints
+# from one pixel inside its corner, so x-1, y-1, w+1, h+1 is exact.
 from ti_draw import *
 from ti_system import *
 from random import randint
@@ -9,7 +13,6 @@ import time
 TITLE = "FLAPPY"
 SKY = (120, 200, 235)
 BIRD = (255, 215, 40)
-WING = (255, 250, 200)
 BEAK = (250, 120, 30)
 PIPE = (70, 180, 60)
 SHINE = (165, 230, 120)
@@ -18,8 +21,8 @@ GRASS = (110, 200, 70)
 DIRT = (215, 190, 130)
 GRAVITY = 520   # pull down, pixels/sec/sec
 FLAP = -175     # jump speed, pixels/sec
-SPEED = 85      # starting scroll, pixels/sec
-MAXSPEED = 135
+SPEED = 95      # starting scroll, pixels/sec
+MAXSPEED = 140
 GAP = 80        # starting gap height
 MINGAP = 64
 FPS = 30        # frame rate cap
@@ -30,12 +33,13 @@ WHITE = (255, 255, 255)
 RED = (230, 50, 40)
 GY = 186        # top of the ground
 BX = 70         # bird left edge
-BW = 18
+BW = 22
 BH = 14
 PW = 34         # pipe width
 LH = 10         # pipe lip height
-SPACE = 180     # distance between pipes
+SPACE = 210     # distance between pipes
 CLEAR = 45
+DEL = 23
 
 
 def make_clock():
@@ -103,53 +107,28 @@ def draw_scene(score, best):
   draw_score(score, best)
 
 
-def draw_bird(y, old, top, bot, body):
-  # Wipe only the sliver the bird just left, then paint over the top.
-  # top/bot stop the wipe from nicking a pipe.
-  col(SKY)
-  if y > old:
-    a = max(top, old - 1)
-    if y + 1 - a > 1:
-      fill_rect(BX - 1, a, BW + 7, y + 1 - a)
-  elif y < old:
-    a = y + BH - 1
-    b = min(bot, old + BH + 2)
-    if b - a > 1:
-      fill_rect(BX - 1, a, BW + 7, b - a)
-  fill_rect(BX + BW - 1, y, 7, BH)
+def draw_bird(y, body):
   col(body)
-  fill_rect(BX, y, BW, BH)
-  col(WING)
-  fill_rect(BX + 2, y + 6, 8, 5)
-  fill_rect(BX + 11, y + 2, 6, 6)
+  fill_rect(BX - 1, y - 1, BW + 1, BH + 1)
   col(BLACK)
-  fill_rect(BX + 14, y + 3, 3, 4)
+  fill_rect(BX + 12, y + 1, 5, 5)
   col(BEAK)
-  fill_rect(BX + BW - 1, y + 7, 6, 4)
+  fill_rect(BX + 16, y + 5, 6, 5)
 
 
-def draw_pipe(x, d, top, bot, shine):
-  # The pipe moved left d pixels: paint only the changed edges.
-  # Strips are 2px too wide on purpose so no lines get left behind.
-  w = d + 2
-  h = GY - bot
-  t = top - LH + 2
-  b = bot + LH
+def pick_detail():
+  # Time some invisible sky-on-sky strips to see how fast this
+  # calculator draws, then pick how fancy the pipes can be.
   col(SKY)
-  fill_rect(x + PW, 0, w, top)
-  fill_rect(x + PW, bot, w, h)
-  col(PIPE)
-  fill_rect(x, -2, w, t)
-  fill_rect(x, b, w, GY - b)
-  if shine:
-    fill_rect(x + 11, -2, w, t)
-    fill_rect(x + 11, b, w, GY - b)
-    col(SHINE)
-    fill_rect(x + 5, -2, 6, t)
-    fill_rect(x + 5, b, 6, GY - b)
-  col(LIP)
-  fill_rect(x, top - LH, w, LH)
-  fill_rect(x, bot, w, LH)
+  t = now()
+  for i in range(30):
+    fill_rect(200, 40, 6, 100)
+  ms = (now() - t) / 30
+  if ms < 0.7:
+    return 2    # lips and shine
+  if ms < 1.3:
+    return 1    # lips
+  return 0      # plain and fast
 
 
 def new_gap(prev, gap):
@@ -159,14 +138,26 @@ def new_gap(prev, gap):
   return randint(lo, max(lo, hi))
 
 
-def play(best, shine):
+def play(best, detail):
   # Returns (score, frames per second, quit?)
+  # Local names are quicker to look up than global ones.
+  fill = fill_rect
+  color = set_color
+  key = get_key
+  clock = now
+  sr, sg, sb = SKY
+  br, bg, bb = BIRD
+  or_, og, ob = BEAK
+  pr, pg, pb = PIPE
+  lr, lg, lb = LIP
+  hr, hg, hb = SHINE
+
   score = 0
   draw_scene(0, best)
   y = 80.0
   vy = float(FLAP)
   iy = 80
-  draw_bird(iy, iy, 0, GY, BIRD)
+  draw_bird(iy, BIRD)
   # pipe = [x, top of gap, bottom of gap, already scored]
   t = randint(40, 80)
   p1 = [330, t, t + GAP, 0]
@@ -176,28 +167,28 @@ def play(best, shine):
   move = 0.0
   speed = SPEED
   gap = GAP
-  last_key = 0
   frame_ms = 1000 // FPS
   frames = 0
-  start = now()
+  k = 0
+  start = clock()
   t0 = start
   while True:
-    # Never outrun the frame cap.
-    wait = frame_ms - (now() - t0)
-    if wait > 0:
-      time.sleep(wait / 1000)
-    t1 = now()
-    dt = min(t1 - t0, 80) / 1000
+    # Spend spare time watching for taps, never sleeping.
+    while True:
+      k = key(0) or k  # frame done
+      t1 = clock()
+      if t1 - t0 >= frame_ms:
+        break
+    dt = min(t1 - t0, 120) / 1000
     t0 = t1
     frames += 1
 
-    k = get_key(0)
-    if k == CLEAR:
-      return score, frames * 1000 // max(1, t1 - start), True
-    if k and k != last_key:
+    # ---- move ----
+    if k:
+      if k == CLEAR:
+        return score, frames * 1000 // max(1, t1 - start), True
       vy = float(FLAP)
-    last_key = k
-
+      k = 0
     y += vy * dt + GRAVITY * dt * dt / 2
     vy = min(vy + GRAVITY * dt, 260.0)
     if y < 0:
@@ -205,42 +196,115 @@ def play(best, shine):
       vy = 0.0
     old = iy
     iy = int(y)
-
     move += speed * dt
     d = int(move)
     move -= d
-
-    top = 0
-    bot = GY
     dead = iy + BH >= GY
     if dead:
       iy = GY - BH
     for p in pipes:
       p[0] -= d
       x = p[0]
-      if x < BX + BW + 6 and x + PW > BX:
-        top = p[1]
-        bot = p[2]
-        if iy < top or iy + BH > bot:
-          dead = True
-      if d and x < 322:
-        draw_pipe(x, d, p[1], p[2], shine)
+      if x < BX + BW and x + PW > BX and (iy < p[1] or iy + BH > p[2]):
+        dead = True
+
+    # ---- draw, one color at a time ----
+    # Only edges that changed get painted: sky behind, pipe in front.
+    w = d + 2
+    color(sr, sg, sb)
+    if iy > old:
+      fill(BX - 1, old - 1, BW + 1, min(iy - old, BH) + 1)
+    elif iy < old:
+      a = max(iy, old - BH) + BH
+      fill(BX - 1, a - 1, BW + 1, old + BH - a + 1)
+    for p in pipes:
+      x = p[0] + PW
+      if x < 320:
+        fill(x - 1, -1, w, p[1] + 1)
+        fill(x - 1, p[2] - 1, w, GY - p[2] + 1)
+    if dead:
+      draw_bird(iy, RED)
+      return score, frames * 1000 // max(1, clock() - start), False
+    if iy != old:
+      color(br, bg, bb)
+      fill(BX - 1, iy - 1, BW + 1, BH + 1)
+      color(0, 0, 0)
+      fill(BX + 12, iy + 1, 5, 5)
+      color(or_, og, ob)
+      fill(BX + 16, iy + 5, 6, 5)
+    k = key(0) or k
+    color(pr, pg, pb)
+    for p in pipes:
+      x = p[0]
+      if -w < x < 320:
+        fill(x - 1, -1, w, p[1] + 1)
+        fill(x - 1, p[2] - 1, w, GY - p[2] + 1)
+      if detail == 2 and -w - 10 < x < 310:
+        fill(x + 9, -1, w, p[1] + 1)
+        fill(x + 9, p[2] - 1, w, GY - p[2] + 1)
+    if detail:
+      k = key(0) or k
+      if detail == 2:
+        color(hr, hg, hb)
+        for p in pipes:
+          x = p[0]
+          if -10 < x < 316:
+            fill(x + 4, -1, 6, p[1] + 1)
+            fill(x + 4, p[2] - 1, 6, GY - p[2] + 1)
+      color(lr, lg, lb)
+      for p in pipes:
+        x = p[0]
+        if x < 320:
+          # shine paints over the lip, so redo all of it then
+          lw = PW + 1 if detail == 2 else w
+          if x + lw > 0:
+            fill(x - 1, p[1] - LH - 1, lw, LH + 1)
+            fill(x - 1, p[2] - 1, lw, LH + 1)
+
+    # ---- score and recycle ----
+    for p in pipes:
+      x = p[0]
       if not p[3] and x + PW < BX:
         p[3] = 1
         score += 1
         speed = min(MAXSPEED, SPEED + score * 2)
         gap = max(MINGAP, GAP - score)
         draw_score(score, max(best, score))
-      if x < -PW - 6:
+      elif x < -PW:
         other = p2 if p is p1 else p1
         p[0] = other[0] + SPACE
         p[1] = new_gap(other[1], gap)
         p[2] = p[1] + gap
         p[3] = 0
-    if dead:
-      draw_bird(iy, iy, top, bot, RED)
-      return score, frames * 1000 // max(1, now() - start), False
-    draw_bird(iy, old, top, bot, BIRD)
+
+
+def speed_test():
+  # Prints how many milliseconds each kind of call takes.
+  def ms(f, n):
+    t = now()
+    for i in range(n):
+      f()
+    return round((now() - t) / n, 2)
+  a = ms(lambda: set_color(120, 200, 235), 50)
+  b = ms(lambda: fill_rect(280, 100, 6, 6), 50)
+  c = ms(lambda: fill_rect(280, 0, 6, 180), 50)
+  e = ms(lambda: get_key(0), 50)
+  g = ms(lambda: time.sleep(0.005), 20)
+  clear()
+  disp_clr()
+  print("color", a)
+  print("small", b)
+  print("tall", c)
+  print("key", e)
+  print("sleep5", g)
+  try:
+    use_buffer()
+    b = ms(lambda: fill_rect(280, 0, 6, 180), 50)
+    c = ms(paint_buffer, 10)
+    print("buf tall", b)
+    print("buf paint", c)
+  except Exception as x:
+    print("no buffer", x)
 
 
 def panel(lines):
@@ -259,17 +323,18 @@ def panel(lines):
 
 def main():
   best = load_best()
-  shine = True
   fps = 0
   disp_clr()
   draw_scene(0, best)
-  draw_bird(20, 20, 0, GY, BIRD)
+  detail = pick_detail()
+  draw_bird(20, BIRD)
   panel([TITLE, "Any key: flap", "CLEAR: quit"])
   k = wait_tap()
+  if k == DEL:
+    speed_test()
+    return
   while k != CLEAR:
-    score, fps, quit = play(best, shine)
-    if fps < 18:
-      shine = False   # slow hardware: use plainer pipes next round
+    score, fps, quit = play(best, detail)
     new = score > best
     if new:
       best = score
@@ -284,7 +349,7 @@ def main():
   clear()
   disp_clr()
   print("Best:", best)
-  print("FPS:", fps)
+  print("FPS:", fps, "detail:", detail)
 
 
 main()
