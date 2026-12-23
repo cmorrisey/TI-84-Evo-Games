@@ -68,7 +68,7 @@ Another person's Evo measured 4 to 6 ms per command. Ours has always been tested
 
 ## Files and sending
 
-- Pictures are `.8xv2` files made by `tools/make_images.py`. Names: up to 8 letters and digits.
+- Pictures are `.8xv2` files made by each game's `make_images.py`, using `tools/evo_image.py`. Names: up to 8 letters and digits.
 - [connectevo.ti.com](https://connectevo.ti.com) in Chrome. **Pictures go to ARCHIVE** (RAM is refused), the `.py` goes to RAM. Check **Replace existing content**.
 - Hand over one zip, and list missing pictures at startup.
 - If any picture changes, resend them all. Old and new mixed will smear.
@@ -77,7 +77,7 @@ Another person's Evo measured 4 to 6 ms per command. Ours has always been tested
 
 1. **Pitch:** one sentence, one button if possible, at most 3 moving things.
 2. **Measure:** time any new kind of command on the calculator first. Keep a speed test in the game (`DEL` on the title).
-3. **Build with a simulator** (`tests/sim.py`) that uses the measured times, compares every finished frame to a perfect drawing, and fails on anything off screen.
+3. **Build with a simulator** ([`flappy/sim.py`](flappy/sim.py), [`skate/sim.py`](skate/sim.py)) that uses the measured times, compares every finished frame to a perfect drawing, and fails on anything off screen.
 4. **Tune difficulty with bots:** a near-perfect one proves it is fair, a sloppy one with human reaction time shows how hard it feels.
 5. **Play it for real.** Report the FPS, a video, the speed test photo, and what feels wrong.
 6. **Fix the biggest complaint first,** then repeat. Art and polish come last.

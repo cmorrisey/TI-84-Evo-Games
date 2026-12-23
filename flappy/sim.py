@@ -1,6 +1,6 @@
 """Runs the real FLAPPY.py against fake TI modules with a bot at the controls.
 
-usage: python3 tests/sim.py            (needs Pillow)
+usage: python3 flappy/sim.py            (needs Pillow)
 
 The fake modules copy what a real TI-84 Evo was measured doing: each draw
 call costs about 8 ms whatever its size, set_color included, and a rectangle
@@ -17,22 +17,22 @@ import multiprocessing, os, pathlib, random, statistics, sys, types
 from PIL import Image, ImageChops, ImageDraw, PngImagePlugin
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-GAME = os.environ.get("GAME") or os.path.join(HERE, "..", "FLAPPY.py")
+GAME = os.environ.get("GAME") or os.path.join(HERE, "FLAPPY.py")
 SRC = open(GAME).read()
 LINES = SRC.splitlines()
 sys.path.insert(0, os.path.join(HERE, "..", "tools"))
-import make_images
+import evo_image
 
 
 def load(name):
-    w, h, pal, px, clear = make_images.parse(pathlib.Path(HERE, "..", "images", name + ".8xv2").read_bytes())
+    w, h, pal, px, clear = evo_image.parse(pathlib.Path(HERE, "images", name + ".8xv2").read_bytes())
     rgb = [((c >> 11) << 3, (c >> 5 & 63) << 2, (c & 31) << 3) for c in pal]
     im = Image.new("RGBA", (w, h))
     im.putdata([rgb[i] + (0 if clear and i == 0 else 255,) for i in px])
     return im
 
 
-PICS = {f.stem: load(f.stem) for f in pathlib.Path(HERE, "..", "images").glob("*.8xv2")}
+PICS = {f.stem: load(f.stem) for f in pathlib.Path(HERE, "images").glob("*.8xv2")}
 # Measured on a real Evo, where the last version ran at 28 fps.
 COST = dict(color=7.3, fill=8.3, clear=8.3, text=6.7, image=9.3, pipe=11.6, edge=9.9, key=0.2)
 LOGIC = 2.5                   # ms of plain Python per frame, set to match

@@ -1,6 +1,6 @@
-# SKATE for the TI-84 Evo
+# SKATE
 
-An endless street skating game for the calculator's built-in Python App.
+An endless street skating game for the TI-84 Evo's built-in Python App. [Back to both games](../README.md)
 
 ![Simulated gameplay](preview.gif)
 
@@ -26,7 +26,7 @@ An endless street skating game for the calculator's built-in Python App.
 
 ## Put it on the calculator
 
-Send `SKATE.py` and the 19 `.8xv2` pictures in `images`, the same way as [FLAPPY](../README.md#put-it-on-the-calculator): pictures to **ARCHIVE**, `SKATE` to **RAM**.
+Send `SKATE.py` and the 19 `.8xv2` pictures in `images`, the same way as [FLAPPY](../flappy/README.md#put-it-on-the-calculator): pictures to **ARCHIVE**, `SKATE` to **RAM**.
 
 ## Test it on a computer
 

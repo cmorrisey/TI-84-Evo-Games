@@ -32,7 +32,7 @@ RAMP_TO = 125   # score where it hits top speed and stays there
 FPS = 36        # frame rate cap
 # ------------------------------
 
-# These are built into the images (tools/make_images.py)
+# These are built into the images (flappy/make_images.py)
 SKY = (120, 200, 232)
 GY = 186        # top of the ground
 BW = 24         # bird size

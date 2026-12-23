@@ -12,7 +12,7 @@ from PIL import Image, ImageChops, ImageDraw
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "tools"))
-import make_images
+import evo_image
 SRC = (HERE / "SKATE.py").read_text()
 LINES = SRC.splitlines()
 LOGIC = 3.0                    # ms of plain Python per frame, a guess
@@ -20,7 +20,7 @@ CALL = dict(color=7.5, fill=8.1, text=6.7, key=0.1)
 
 
 def load(f):
-    w, h, pal, px, clear = make_images.parse(f.read_bytes())
+    w, h, pal, px, clear = evo_image.parse(f.read_bytes())
     rgb = [((c >> 11) << 3, (c >> 5 & 63) << 2, (c & 31) << 3) for c in pal]
     im = Image.new("RGBA", (w, h))
     im.putdata([rgb[i] + (0 if clear and i == 0 else 255,) for i in px])

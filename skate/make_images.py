@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "tools"))
-from make_images import build, parse, rgb565
+from evo_image import build, parse, rgb565
 
 WALL = (184, 200, 224)         # the plain wall everything moves in front of
 SW, SH = 32, 36                # skater

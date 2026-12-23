@@ -1,62 +1,42 @@
-# FLAPPY for the TI-84 Evo
+# TI-84 Evo Games
 
-A one-button Flappy Bird style game for the calculator's built-in Python App.
+**Two arcade games that run on a graphing calculator.** Directed by me, coded by AI, tested on the real thing.
 
-![Simulated gameplay](preview.gif)
+| [FLAPPY](flappy/) | [SKATE](skate/) |
+|:---:|:---:|
+| ![A chick flying between scrolling pipes](flappy/preview.gif) | ![A skateboarder doing tricks past a graffiti wall](skate/preview.gif) |
+| One button. Dodge the pipes. It gets faster. | Ollie, flip, spin, grind. Keep the chain alive. |
 
-*Simulated preview: the starting speed, then top speed.*
+*Clips are from the simulator, which uses timings measured on the calculator.*
 
-Also in this repo: [SKATE](skate/), a skateboarding game built with what this one taught us.
+## The challenge
 
-## The short version
+The goal was smooth, colorful games on a calculator, using only the Python it comes with. An early FLAPPY ran at **7 frames per second** and flickered badly.
 
-The goal was smooth Flappy Bird on a graphing calculator. An early version ran at 7 frames per second. Timing each drawing command on the real calculator showed why: every one takes about 8 ms, no matter how small. So the game was redesigned around using as few commands as possible.
+Timing the real calculator showed why. Every drawing command takes about 8 to 11 thousandths of a second, whether it draws one dot or half the screen. The game was using about 20 of them for every frame.
 
-| Version | How it draws | Measured on a real TI-84 Evo |
-|---|---|---|
-| Scrolling pipes made of rectangles | about 20 commands a frame | 7 FPS, visible flicker |
-| Pipes hold still, bird is a picture | about 3 commands a frame | 33 FPS |
-| Scrolling pipes, each pair is one picture | about 3 commands a frame | 28 FPS, no flicker |
+So the fix was not faster code. It was a redesign: **draw the whole game in about 3 commands.**
 
-The difficulty was tuned with data too. Bots played the game in a simulator at different speeds, and the top speed was set below the point where even a near-perfect bot started to crash.
+| On a real TI-84 Evo | Frames per second |
+|---|---|
+| FLAPPY, early version | 7 |
+| FLAPPY, redesigned with smooth scrolling | **28** |
+| SKATE, first version, built from those lessons | **32** |
 
-## How it was built
+SKATE started from the lessons FLAPPY taught, written down in a playbook, and ran smoothly the first time it touched the calculator.
 
-This was an AI-assisted project. I set the goals, tested each version on the calculator, collected the timings and video, and directed the gameplay, difficulty curve, and look. Claude Code wrote the code, the simulator, and the pixel art.
+## How it was made
 
-Everything learned along the way is in [PLAYBOOK.md](PLAYBOOK.md), for anyone making a game for this calculator.
+This is an AI-assisted project, and the split was clear:
 
-## Put it on the calculator
+- **Me:** the ideas, the goals, and the design calls. I ran the builds on the calculator, sent back timings and video, said what felt wrong, and shaped the gameplay, difficulty, and look.
+- **Claude Code:** the code, the pixel art, and a simulator that plays each game before it goes on the calculator.
 
-You need 14 files: `FLAPPY.py` and the 13 `.8xv2` pictures in the `images` folder.
+Each round worked the same way: **build, test on real hardware, measure, fix the biggest problem, repeat.**
 
-1. Plug the calculator into the computer with a USB cable that carries data. Turn the calculator on.
-2. In Chrome, open <https://connectevo.ti.com> and click **CONNECT TO CALCULATOR**. Pick the TI-84 Evo.
-3. Click **SEND FILES**, then **SEND TO CALCULATOR**. Choose all 14 files. **Set LOCATION to ARCHIVE for the 13 pictures** (the Evo refuses pictures sent to RAM). Leave `FLAPPY` on RAM. Then send them. When updating, check **Replace existing content**.
-4. On the calculator, press `prgm`, open the **Python App**, highlight `FLAPPY`, and run it.
+Difficulty got the same treatment. Simulated players ran each game many times. A near-perfect one checked that it stays beatable, and a clumsier one with human reaction time showed how hard it feels.
 
-If any pictures are missing, the game lists them and stops.
+## Look closer
 
-## Speed
-
-The first 30 points scroll at a steady 105 pixels a second. From there it speeds up a little with every pipe, about 116 at 50 points and 127 at 70, until it reaches 158 at 125 points and stays there. Gap size never changes. The numbers are at the top of `FLAPPY.py`.
-
-## Controls
-
-- Any key: flap (`enter` and up arrow are comfortable)
-- `clear`: quit. The exit screen shows the best score and frames per second.
-- `del` on the title screen: speed test. It prints how many milliseconds each drawing command takes.
-
-## Change it
-
-Title, gravity, and speed are at the top of `FLAPPY.py`. The bird, the pipes, the gap size, and the sky color are built into the pictures: change them in `tools/make_images.py`, run it, copy the same numbers into `FLAPPY.py`, and send the pictures again.
-
-## How it scrolls
-
-On a real Evo every drawing command takes about 8 ms, whether it is a color change, one small rectangle, or a picture, and the screen cannot be buffered. Drawing scrolling pipes out of rectangles took about 20 commands a frame: 7 frames per second, with visible flicker.
-
-Here each pair of pipes is one picture with a see-through gap, and it carries a strip of sky that paints over where it just was. Moving a pair is one command, so a frame is about 3 commands. `EDGE` pictures are the left part of the same pipes, used while they slide in, because it is not documented what the Evo does with a picture that hangs off the screen.
-
-## Test it on a computer
-
-`python3 tests/sim.py` (needs Pillow) runs the real game against fake TI modules that use timings measured on a real Evo. It checks every finished frame pixel by pixel. The scrolling version ran at 28 frames per second on a real Evo, and the simulator gives 27 to 28. The speed ramp and the chick have only been simulated so far.
+- **Play them:** each game's page has the controls and how to load it: [FLAPPY](flappy/), [SKATE](skate/).
+- **The engineering:** [PLAYBOOK.md](PLAYBOOK.md) has the measurements, the drawing tricks, and the mistakes, for anyone making a game for this calculator.
