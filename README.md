@@ -22,6 +22,8 @@ The difficulty was tuned with data too. Bots played the game in a simulator at d
 
 This was an AI-assisted project. I set the goals, tested each version on the calculator, collected the timings and video, and directed the gameplay, difficulty curve, and look. Claude Code wrote the code, the simulator, and the pixel art.
 
+Everything learned along the way is in [PLAYBOOK.md](PLAYBOOK.md), for anyone making a game for this calculator.
+
 ## Put it on the calculator
 
 You need 14 files: `FLAPPY.py` and the 13 `.8xv2` pictures in the `images` folder.
