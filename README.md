@@ -9,6 +9,12 @@
 
 *Clips are from the simulator, which uses timings measured on the calculator.*
 
+## On the real calculator
+
+<img src="skate/on-calculator.webp" width="480" alt="SKATE running on a TI-84 Evo: a kickflip, a grab, a 360 spin and a ledge grind">
+
+*SKATE's first version, filmed on a TI-84 Evo at 32 frames per second. The coins, chains, and graffiti in the clip above came after.*
+
 ## The challenge
 
 The goal was smooth, colorful games on a calculator, using only the Python it comes with. An early FLAPPY ran at **7 frames per second** and flickered badly.
