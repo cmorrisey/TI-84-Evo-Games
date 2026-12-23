@@ -6,9 +6,12 @@ The fake modules copy what a real TI-84 Evo was measured doing: each draw
 call costs about 8 ms whatever its size, set_color included, and a rectangle
 that runs past the bottom of the screen is silently not drawn.
 
-Checks: every finished frame matches a perfect from-scratch drawing pixel for
-pixel, the bird never blinks out mid-frame, no draw call is dropped, the gaps
-are always beatable, and prints how a sloppy human-like player scores.
+Pictures that would hang off the screen stop the test, because nobody has
+documented what drawImage does with them.
+
+Checks: every finished frame matches a perfect from-scratch drawing, the bird
+is never missing between calls, no draw call is dropped, the gaps are always
+beatable, and prints how a sloppy human-like player scores.
 """
 import multiprocessing, os, pathlib, random, statistics, sys, types
 from PIL import Image, ImageChops, ImageDraw, PngImagePlugin
@@ -22,16 +25,18 @@ import make_images
 
 
 def load(name):
-    w, h, pal, px, _ = make_images.parse(pathlib.Path(HERE, "..", "images", name + ".8xv2").read_bytes())
+    w, h, pal, px, clear = make_images.parse(pathlib.Path(HERE, "..", "images", name + ".8xv2").read_bytes())
     rgb = [((c >> 11) << 3, (c >> 5 & 63) << 2, (c & 31) << 3) for c in pal]
-    im = Image.new("RGB", (w, h))
-    im.putdata([rgb[i] for i in px])
+    im = Image.new("RGBA", (w, h))
+    im.putdata([rgb[i] + (0 if clear and i == 0 else 255,) for i in px])
     return im
 
 
-PICS = {n: load(n) for n in ("BIRDUP", "BIRDDN", "BIRDKO")}
-NEW = "SLOTS" in SRC          # older versions scroll the pipes instead
-COST = dict(color=7.46, fill=9.1, clear=9.1, text=9.0, image=9.1, key=0.12)
+PICS = {f.stem: load(f.stem) for f in pathlib.Path(HERE, "..", "images").glob("*.8xv2")}
+# Measured on a real Evo. Big pictures were not measured yet, so "pipe" is
+# also tried much slower.
+COST = dict(color=7.3, fill=8.6, clear=8.6, text=6.8, image=9.0, pipe=9.5, key=0.12)
+LOGIC = 2.5                   # ms of plain Python per frame, a guess
 
 
 BARS = {}
@@ -51,11 +56,11 @@ def score_bar(G, score, best):
     return BARS[score, best]
 
 
-def run(seed, goal, human=False, cost=COST, film=None, check=True, images=True, pen_bug=False, held=False):
+def run(seed, goal, human=False, cost=COST, film=None, check=True, held=False):
     img = Image.new("RGB", (320, 210), "white")
     d = ImageDraw.Draw(img)
     rng = random.Random(seed + 999)
-    s = dict(c=(0, 0, 0), t=5000.0, keys=0, printed=[], bad=0, dropped=0, blink=0, text=0, starts=[], pen_bug=pen_bug,
+    s = dict(c=(0, 0, 0), t=5000.0, keys=0, printed=[], bad=0, dropped=0, blink=0, text=0, starts=[],
              over=False, seen=0, aim=0, calls=0, most=0, dts=[])
 
     def play_locals(depth):
@@ -80,28 +85,30 @@ def run(seed, goal, human=False, cost=COST, film=None, check=True, images=True, 
             d.rectangle([x, y, x + w - 1, y + h - 1], fill=c)
         snap()
 
-    def solid(L):
-        """How much of the bird's box is showing something other than sky."""
-        x, y = L["ix"], L["iy"]
-        return sum(img.getpixel((x + i, y + j)) != G["SKY"] for i in (8, 12) for j in (5, 8, 11))
+    def bird_whole():
+        """Between any two calls the bird must be on screen, all of it."""
+        f = play_locals(3)
+        if not (check and f and f.f_locals.get("frames")):
+            return
+        L = f.f_locals
+        x = G["BX"]
+        for y in {L["iy"], L["old"]}:
+            if all(img.getpixel((x + i, y + j)) != G["SKY"] for i in (8, 12) for j in (5, 8, 11)):
+                return
+        s["blink"] += 1
 
     def native_fill(x, y, w, h):
         tick("fill")
         rect(x, y - 30, w, h, s["c"])
-        f = play_locals(2)
-        if check and f and f.f_locals.get("frames") and "fresh" in f.f_locals:
-            if solid(f.f_locals) < 6:
-                s["blink"] += 1      # the bird must be whole after every wipe
+        bird_whole()
 
     def draw_image(name, x, y):
-        tick("image")
-        if not images:
-            raise OSError("no image")
-        assert 0 <= x <= 296 and 30 <= y <= 224, (x, y)
-        img.paste(PICS[name], (x, y - 30))
-        if s["pen_bug"]:
-            s["c"] = (255, 0, 255)
+        pic = PICS[name]
+        tick("pipe" if pic.height > 100 else "image")
+        assert x >= 0 and y >= 30 and x + pic.width <= 320 and y - 30 + pic.height <= 210, (name, x, y)
+        img.paste(pic, (x, y - 30), pic)
         snap()
+        bird_whole()
 
     def fill_rect(x, y, w, h):
         tick("fill")
@@ -124,27 +131,38 @@ def run(seed, goal, human=False, cost=COST, film=None, check=True, images=True, 
 
     def compare(L):
         """The play area must equal a from-scratch drawing of the game state."""
-        want = Image.new("RGB", (320, G["GY"]), G["SKY"])
-        w = ImageDraw.Draw(want)
-        got = img.crop((0, 0, 320, G["GY"]))
-        PW, LH, GY = G["PW"], G["LH"], G["GY"]
-        for p in L["pipes"]:
-            if not p:
-                continue
-            if p is L["fresh"]:       # half painted on purpose, far from the bird
-                box = [p[0], 0, p[0] + PW - 1, GY]
-                w.rectangle(box, fill="white")
+        GY, PW = G["GY"], G["PW"]
+        want = Image.new("RGB", (320, GY), G["SKY"])
+        got = img.crop((0, 0, 320, GY))
+        for x, n, _ in L["pipes"]:
+            pic = PICS["PIPE%d" % n]
+            if x >= 0:
+                if x + PW + G["PAD"] <= 320:
+                    want.paste(pic, (x, 0), pic)
+                elif x + G["EDGE"] <= 320:
+                    # Coming in: left part, then its last column stretched
+                    e = PICS["EDGE%d" % n]
+                    want.paste(e, (x, 0), e)
+                    last = e.crop((e.width - 1, 0, e.width, GY))
+                    for i in range(x + e.width, min(320, x + PW)):
+                        want.paste(last, (i, 0), last)
+            elif x + PW - 2 > 0:
+                # Leaving: whatever is left must reach exactly this far.
+                edge = x + PW - 2
+                row = [got.getpixel((i, 3)) != G["SKY"] for i in range(40)]
+                if any(row[edge:]) or not all(row[min(3, edge):edge]):
+                    s["bad"] += 1
+                    s.setdefault("why", ("leaving", x, row))
+                box = [0, 0, edge - 1, GY]
+                ImageDraw.Draw(want).rectangle(box, fill="white")
                 ImageDraw.Draw(got).rectangle(box, fill="white")
-                continue
-            for a, b, c in ((0, p[1] - LH, "PIPE"), (p[1] - LH, p[1], "LIP"),
-                            (p[2], p[2] + LH, "LIP"), (p[2] + LH, GY, "PIPE")):
-                w.rectangle([p[0], a, p[0] + PW - 1, b - 1], fill=G[c])
-        x, y = L["ix"], L["iy"]
-        if G["pics"]:
-            want.paste(PICS["BIRDDN" if L["vy"] < 0 else "BIRDUP"], (x, y))
-        else:
-            w.rectangle([x, y, x + G["BW"] - 1, y + G["BH"] - 1], fill=G["BIRD"])
-            w.rectangle([x + 15, y + 3, x + 19, y + 7], fill=G["SKY"])
+        x, y = G["BX"], L["iy"]
+        bird = PICS["BIRDKO"].crop((0, 0, 24, 16))
+        for name, top in (("BIRDFALL", 12), ("BIRDRISE", 0)):
+            pic = PICS[name].crop((0, top, 24, top + 16)).convert("RGB")
+            if not ImageChops.difference(pic, got.crop((x, y, x + 24, y + 16))).getbbox():
+                bird = pic
+        want.paste(bird, (x, y))
         if not L["jobs"]:             # score bar: text must match, nothing left over
             bar = score_bar(G, L["score"], L["best"])
             if ImageChops.difference(bar, img.crop((0, GY, 320, 210))).getbbox():
@@ -177,16 +195,17 @@ def run(seed, goal, human=False, cost=COST, film=None, check=True, images=True, 
             s["last"] = s["t"]
             s["most"] = max(s["most"], s["calls"])
             s["calls"] = 0
-            if NEW and check:
+            s["t"] += LOGIC
+            if check:
                 compare(L)
         if L["score"] >= goal:
             return 45
-        if NEW:
-            p = L["pipes"][L["ahead"]]
-            limit = p[2] if p else 120
-        else:
-            q = [p for p in L["pipes"] if p[0] + G["PW"] > G["BX"] - 2]
-            limit = min(q, key=lambda p: p[0])[2]
+        if held and L["score"] >= 2:
+            return 0              # let it crash
+        ahead = min((p for p in L["pipes"] if p[0] + G["PW"] > G["BX"] - 1), key=lambda p: p[0])
+        limit = G["TOPS"][ahead[1]] + G["GAP"]
+        if ahead[0] > 250:
+            limit = min(limit, 120)
         BH = G["BH"]
         dt, v = L["dt"], L["vy"]
         g = G["GRAVITY"]
@@ -245,7 +264,8 @@ KEEP = ("score", "fps", "bad", "text", "dropped", "blink", "most", "why", "t")
 
 def job(a):
     kind, seed = a
-    s = run(seed, 60 if kind != "human" else 80, human=kind == "human", check=kind != "human", images=kind != "plain", pen_bug=kind == "images" and seed % 6 == 5)
+    cost = dict(COST, pipe=16) if kind == "slow" else COST
+    s = run(seed, 80 if kind == "human" else 60, human=kind == "human", check=kind != "human", cost=cost)
     out = {k: s.get(k) for k in KEEP}
     out["slow"] = sorted(s["dts"])[int(len(s["dts"]) * .95)] if s["dts"] else 0
     out["mid"] = statistics.median(s["dts"]) if s["dts"] else 0
@@ -253,19 +273,17 @@ def job(a):
 
 
 def main():
-    n = {"images": 24, "plain": 24, "human": 120}
-    work = [(k, i) for k in n for i in range(n[k])]
+    work = [(k, i) for k, n in (("bot", 24), ("slow", 24), ("human", 60)) for i in range(n)]
     with multiprocessing.Pool() as pool:
         out = pool.map(job, work, chunksize=4)
     fail = False
-    for kind, ex in (("images", out[:24]), ("plain", out[24:48])):
+    for kind, ex in (("normal", out[:24]), ("if pipe pictures take 16 ms", out[24:48])):
         print("%s: fps %d-%d, typical frame %.0f ms, slowest 5%% over %.0f ms, expert bot reached 60: %d/24" % (
             kind, min(o["fps"] for o in ex), max(o["fps"] for o in ex), statistics.median(o["mid"] for o in ex),
             statistics.median(o["slow"] for o in ex), sum(o["score"] >= 60 for o in ex)))
         totals = {k: sum(o[k] for o in ex) for k in ("bad", "text", "dropped", "blink")}
         print("   wrong frames, wrong text, dropped calls, bird blinks:", totals, next((o["why"] for o in ex if o["why"]), ""))
-        # without the images it runs at half speed, so only the drawing must be right
-        fail |= any(totals.values()) or (kind == "images" and any(o["score"] < 60 for o in ex))
+        fail |= any(totals.values()) or any(o["score"] < 60 for o in ex)
     sc = sorted(o["score"] for o in out[48:])
     print("sloppy player: median", statistics.median(sc), "mean %.1f" % statistics.mean(sc),
           "quartiles", sc[len(sc) // 4], sc[len(sc) * 3 // 4])
@@ -275,6 +293,7 @@ def main():
         fail = True
     except TimeoutError:
         print("held key at game over: waits, good")
+    print("FAIL" if fail else "PASS")
     sys.exit(1 if fail else 0)
 
 

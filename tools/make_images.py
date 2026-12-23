@@ -1,4 +1,4 @@
-"""Builds the bird pictures the game draws on the calculator.
+"""Builds the pictures the game draws on the calculator.
 
 usage: python3 tools/make_images.py          writes images/*.8xv2 + preview
        python3 tools/make_images.py --check DIR
@@ -152,24 +152,60 @@ def check(folder):
     print("identical:", good, "different:", bad)
 
 
+# ---- pipes: these numbers must match FLAPPY.py ----
+GY, PW, LH = 186, 30, 12
+GAP = 82
+TOPS = (14, 33, 52, 71, 90)    # where the gap starts, one picture each
+PAD = 6                        # sky behind the pipe, wipes its own trail
+EDGE = 12                      # left part only, for sliding in at the right
+TRAIL = 12                     # sky above or below the bird, same idea
+PIPE_COLORS = {
+    " ": SKY, ".": SKY, "k": (24, 72, 32), "h": (168, 232, 112),
+    "b": (80, 192, 64), "s": (40, 144, 48), "H": (136, 208, 88), "B": (56, 168, 56), "S": (32, 120, 40),
+}
+# Every column from 6 to 22 is plain body, so a partly shown pipe looks right.
+BODY_ROW = "..khhh" + "b" * 17 + "ssss" + "k.."
+LIP_ROW = "kHHHH" + "B" * 20 + "SSSS" + "k"
+LINE_ROW = "k" * PW
+
+
+def pipe(top, width):
+    """The pair of pipes; ' ' is the gap and stays see-through."""
+    lip = [LINE_ROW] + [LIP_ROW] * (LH - 2) + [LINE_ROW]
+    rows = [BODY_ROW] * (top - LH) + lip
+    rows += [" " * PW] * GAP
+    rows += lip + [BODY_ROW] * (GY - top - GAP - LH)
+    assert len(rows) == GY and all(len(r) == PW for r in rows)
+    if width < PW:
+        return [list(r[:width]) for r in rows]
+    return [list(r + (" " if r[0] == " " else ".") * PAD) for r in rows]
+
+
+def save(folder, name, rows, colors, see_through=False):
+    flat = [c for r in rows for c in r]
+    used = sorted(set(flat), key=flat.index)
+    if see_through:                       # the clear color has to be number 0
+        used.remove(" ")
+        used.insert(0, " ")
+    px = [used.index(c) for c in flat]
+    blob = build(name, len(rows[0]), len(rows), [rgb565(colors[c]) for c in used], px, int(see_through))
+    assert parse(blob)[3] == px
+    (folder / (name + ".8xv2")).write_bytes(blob)
+    print(name, "%dx%d" % (len(rows[0]), len(rows)), len(blob), "bytes")
+
+
 def main():
-    from PIL import Image
-    grey = {"y": "g", "o": "d", "p": "w", "r": "d"}
-    birds = {"BIRDUP": sprite(WING_UP, 2), "BIRDDN": sprite(WING_DOWN, 2),
-             "BIRDKO": sprite(WING_DOWN, 2, grey)}
     out = HERE.parent / "images"
-    sheet = Image.new("RGB", (28 * 3, 20), SKY)
-    for n, (name, rows) in enumerate(birds.items()):
-        flat = [c for r in rows for c in r]
-        used = sorted(set(flat), key=flat.index)
-        blob = build(name, 24, 16, [rgb565(COLORS[c]) for c in used], [used.index(c) for c in flat])
-        (out / (name + ".8xv2")).write_bytes(blob)
-        w, h, pal, px, _ = parse(blob)
-        assert px == [used.index(c) for c in flat]
-        for i, c in enumerate(flat):
-            sheet.putpixel((n * 28 + 2 + i % 24, 2 + i // 24), COLORS[c])
-        print(name, len(blob), "bytes")
-    sheet.resize((sheet.width * 10, sheet.height * 10), 0).save(sys.argv[1] if len(sys.argv) > 1 else out / "preview.png")
+    for f in out.glob("*.8xv2"):
+        f.unlink()
+    grey = {"y": "g", "o": "d", "p": "w", "r": "d"}
+    sky = [["."] * 24 for _ in range(TRAIL)]
+    save(out, "BIRDFALL", sky + sprite(WING_UP, 2), COLORS)
+    save(out, "BIRDRISE", sprite(WING_DOWN, 2) + sky, COLORS)
+    save(out, "BIRDKO", sprite(WING_DOWN, 2, grey), COLORS)
+    for n, top in enumerate(TOPS):
+        save(out, "PIPE%d" % n, pipe(top, PW), PIPE_COLORS, True)
+        save(out, "EDGE%d" % n, pipe(top, EDGE), PIPE_COLORS, True)
 
 
 if __name__ == "__main__":

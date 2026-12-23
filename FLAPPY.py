@@ -1,63 +1,58 @@
 # FLAPPY for the TI-84 Evo (Python App)
 # Any key = flap.  CLEAR = quit.  DEL on the title = speed test.
 #
-# Send BIRDUP, BIRDDN and BIRDKO (.8xv2 images) along with this file.
-# Without them it still runs, with a plain block for a bird.
+# Needs the 13 .8xv2 images, sent to ARCHIVE (the Evo refuses images
+# in RAM). It lists any that are missing when it starts.
 #
-# Why the pipes hold still: every drawing call takes about 8 ms on
-# the Evo no matter how small the shape is, even set_color. Scrolling
-# pipes would need a dozen calls a frame (choppy and flickery).
-# Instead the bird flies across the screen, comes back in on the left,
-# and the pipes behind it get swapped for new ones. A normal frame is
-# 3 calls: stamp the bird, then wipe the two slivers it left behind.
-#
-# Things learned on a real Evo:
-#  - A rectangle that runs past the bottom (y > 209) is not drawn.
-#  - draw_text(x, y) puts ink in rows y-17 to y-3 and does not erase
-#    what was there, so wipe first or the letters pile up.
-#  - The pen is left on SKY between frames so wiping needs no set_color.
+# How it scrolls smoothly: every drawing call takes about 8 ms on the
+# Evo, whether it is one dot, a set_color or a big picture. So a frame
+# has to be about 3 calls, and pictures do all the work:
+#  - PIPEn is a whole pair of pipes. The gap is see-through, so it can
+#    slide over the bird without touching it. It carries 6 columns of
+#    sky on its right that paint over where it just was.
+#  - EDGEn is the left end of the same pipes, for sliding in at the
+#    right side. Nothing is ever drawn hanging off the screen, because
+#    nobody knows what drawImage does there.
+#  - BIRDFALL and BIRDRISE carry sky above or below to wipe the trail.
+# Moving something is one call, so nothing blinks or changes width.
 from ti_draw import *
 from ti_system import *
 from random import randint
+import ti_graphics as gr
 import time
-try:
-  import ti_graphics as gr
-except ImportError:
-  gr = None
 
 # ---- EASY STUFF TO CHANGE ----
 TITLE = "FLAPPY"
-SKY = (120, 200, 232)   # also baked into the bird images
-BIRD = (248, 204, 48)
-DEAD = (152, 152, 152)
-PIPE = (72, 184, 64)
-LIP = (32, 104, 40)
-GRASS = (104, 160, 40)
-DIRT = (224, 216, 168)
 GRAVITY = 375   # pull down, pixels/sec/sec
 FLAP = -150     # jump speed, pixels/sec
-MAXFALL = 210
-SPEED = 80      # starting speed, pixels/sec
-MAXSPEED = 100
-GAP = 84        # starting gap height
-MINGAP = 68
-STEP = 45       # most a gap can move up or down from the last one
+SPEED = 95      # starting scroll speed, pixels/sec
+MAXSPEED = 108  # no more than 110, see LONGEST
 FPS = 36        # frame rate cap
 # ------------------------------
 
-BLACK = (0, 0, 0)
-WHITE = (255, 255, 255)
+# These are built into the images (tools/make_images.py)
+SKY = (120, 200, 232)
 GY = 186        # top of the ground
 BW = 24         # bird size
 BH = 16
+TRAIL = 12      # sky rows above or below the bird
 PW = 30         # pipe width
-LH = 9          # pipe lip height
-LAP = 296       # bird goes from x = 0 to here, then back to 0
-SLOTS = (74, 222)  # where the two pipes stand
+PAD = 6         # sky columns behind a pipe
+EDGE = 12       # width of the EDGE pictures
+GAP = 82
+TOPS = (14, 33, 52, 71, 90)
+
+GRASS = (104, 160, 40)
+DIRT = (224, 216, 168)
+BLACK = (0, 0, 0)
+WHITE = (255, 255, 255)
+BX = 70         # bird's left edge, it only moves up and down
+SPACE = 178     # pipe to pipe; two pipes then always cover the screen
+MAXFALL = 210
+LONGEST = 54    # ms. A longer step could outrun PAD or TRAIL
 CLEAR = 45
 DEL = 23
 TOP = 30        # ti_graphics counts rows from above the status bar
-IMAGES = ("BIRDUP", "BIRDDN", "BIRDKO")
 
 
 def make_clock():
@@ -82,13 +77,22 @@ def make_clock():
 
 
 now = make_clock()
-box = None      # set by pick_box()
-pics = False    # set by have_images()
-repen = False   # does drawImage change the pen color?
+pen = [None]    # the color set_color was last given
 
 
 def col(c):
-  set_color(c[0], c[1], c[2])
+  # Even set_color takes 7 ms, so skip it when nothing would change.
+  if c != pen[0]:
+    pen[0] = c
+    set_color(c[0], c[1], c[2])
+
+
+def box(x, y, w, h):
+  gr.fillRect(x, y + TOP, w, h)
+
+
+def stamp(name, x, y):
+  gr.drawImage(name, x, y + TOP)
 
 
 def center(s, y):
@@ -125,60 +129,24 @@ def wait_tap():
       return k
 
 
-def slow_box(x, y, w, h):
-  # ti_draw paints from one pixel inside the corner
-  fill_rect(x - 1, y - 1, w + 1, h + 1)
-
-
-def pick_box():
-  # The native call is a bit faster and paints exactly x, y, w, h.
-  # Draw one and read the pixels back before trusting it.
-  try:
-    see = gr.getPixel
-    native = gr.fillRect
-    fast = lambda x, y, w, h: native(x, y + TOP, w, h)
-    col(WHITE)
-    slow_box(20, 20, 20, 20)
-    col(LIP)
-    fast(25, 25, 4, 6)
-    a = see(25, 25 + TOP)
-    out = (see(24, 25 + TOP), see(29, 30 + TOP), see(25, 24 + TOP), see(28, 31 + TOP))
-    if a == see(28, 30 + TOP) and a not in out:
-      return fast
-  except Exception:
-    pass
-  return slow_box
-
-
-def have_images():
+def missing_images():
   # Stamp each one on plain sky and look for a pixel that changed.
-  global repen
-  try:
-    for name in IMAGES:
-      box(100, 60, BW, BH)
-      sky = gr.getPixel(112, 68 + TOP)
-      gr.drawImage(name, 100, 60 + TOP)
-      if gr.getPixel(112, 68 + TOP) == sky:
-        return False
-      box(100, 60, 4, 4)
-      if gr.getPixel(101, 61 + TOP) != sky:
-        repen = True
-        col(SKY)
-    return True
-  except Exception:
-    return False
-
-
-def pipe_body(x, top, bot):
-  col(PIPE)
-  box(x, 0, PW, top - LH)
-  box(x, bot + LH, PW, GY - bot - LH)
-
-
-def pipe_lips(x, top, bot):
-  col(LIP)
-  box(x, top - LH, PW, LH)
-  box(x, bot, PW, LH)
+  names = [("BIRDFALL", 12, 20), ("BIRDRISE", 12, 8), ("BIRDKO", 12, 8)]
+  for n in range(len(TOPS)):
+    names.append(("PIPE" + str(n), 15, 2))
+    names.append(("EDGE" + str(n), 8, 2))
+  gone = []
+  col(SKY)
+  for name, x, y in names:
+    try:
+      box(100, 0, PW + PAD, GY)
+      sky = gr.getPixel(100 + x, y + TOP)
+      stamp(name, 100, 0)
+      if gr.getPixel(100 + x, y + TOP) == sky:
+        gone.append(name)
+    except Exception:
+      gone.append(name)
+  return gone
 
 
 def draw_scene(score, best):
@@ -194,53 +162,78 @@ def draw_scene(score, best):
   col(SKY)
 
 
-def draw_bird(x, y, n):
-  # n: 0 wing up, 1 wing down, 2 knocked out
-  if pics:
-    gr.drawImage(IMAGES[n], x, y + TOP)
-    if repen:
-      col(SKY)
+def draw_bird(y, old):
+  # The picture's own sky covers the rows the bird just left. Too close
+  # to the top or bottom for that, use the other one and wipe by hand.
+  if y >= old:
+    if y >= TRAIL:
+      stamp("BIRDFALL", BX, y - TRAIL)
+    else:
+      stamp("BIRDRISE", BX, y)
+      if y > old:
+        col(SKY)
+        box(BX, old, BW, y - old)
+  elif y + BH + TRAIL <= GY:
+    stamp("BIRDRISE", BX, y)
   else:
-    col(DEAD if n == 2 else BIRD)
-    box(x, y, BW, BH)
+    stamp("BIRDFALL", BX, y - TRAIL)
     col(SKY)
-    box(x + 15, y + 3, 5, 5)
+    box(BX, y + BH, BW, old - y)
 
 
-def new_pipe(x, prev, gap):
-  # [left edge, top of gap, bottom of gap, not scored yet]
-  lo = max(18, prev - STEP)
-  hi = max(lo, min(GY - gap - 18, prev + STEP))
-  t = randint(lo, hi)
-  return [x, t, t + gap, True]
+def draw_pipe(x, old, n):
+  # Slide pipe pair n from old to x.
+  if x >= 0:
+    # The first stamp of each picture also goes flush with the right
+    # edge, or a few columns there would keep what they had before.
+    if x + PW + PAD <= 320:
+      if old + PW + PAD > 320:
+        stamp("PIPE" + n, 320 - PW - PAD, 0)
+      stamp("PIPE" + n, x, 0)
+    elif x + EDGE <= 320:
+      if old + EDGE > 320:
+        stamp("EDGE" + n, 320 - EDGE, 0)
+      stamp("EDGE" + n, x, 0)
+      if x + PW < 320:
+        col(SKY)
+        box(x + PW, 0, 320 - x - PW, GY)
+  else:
+    # Leaving on the left: park it flush with the edge, then wipe it
+    # away from its right end.
+    if old > 0:
+      stamp("PIPE" + n, 0, 0)
+    a = max(0, x + PW - 2)
+    b = old + PW
+    if b > a:
+      col(SKY)
+      box(a, 0, b - a, GY)
+
+
+def next_gap(n):
+  # A different height, up to 3 steps from the last one.
+  while True:
+    m = randint(max(0, n - 3), min(len(TOPS) - 1, n + 3))
+    if m != n:
+      return m
 
 
 def play(best):
   # Returns (score, frames per second, quit?)
-  # Local names are quicker to look up than global ones.
-  wipe = box
   key = get_key
   clock = now
-
+  names = ("0", "1", "2", "3", "4")
   score = 0
   draw_scene(0, best)
-  # The first slot stays empty so there is time to get going.
-  p = new_pipe(SLOTS[1], 50, GAP)
-  pipe_body(p[0], p[1], p[2])
-  pipe_lips(p[0], p[1], p[2])
-  col(SKY)
-  pipes = [None, p]
-  ahead = 0          # which slot the bird reaches next
-  jobs = []          # side drawing, one job per frame
-  fresh = None       # pipe being drawn in behind the bird
-  fx = 0.0
+  # pipe = [left edge, which picture, not scored yet]
+  n = randint(1, 3)
+  pipes = [[330, n, True], [330 + SPACE, next_gap(n), True]]
+  jobs = []          # score drawing, one small job per frame
   y = 70.0
   vy = float(FLAP)
-  ix = 0
   iy = 70
+  move = 0.0
   speed = SPEED
-  gap = GAP
-  draw_bird(ix, iy, 0)
+  draw_bird(iy, iy)
   frame_ms = 1000 // FPS
   frames = 0
   k = 0
@@ -253,7 +246,7 @@ def play(best):
       t1 = clock()
       if t1 - t0 >= frame_ms:
         break
-    dt = min(t1 - t0, 120) / 1000
+    dt = min(t1 - t0, LONGEST) / 1000
     t0 = t1
     frames += 1
 
@@ -268,92 +261,77 @@ def play(best):
     if y < 0:
       y = 0.0
       vy = 0.0
-    fx += speed * dt
-    ox = ix
-    oy = iy
-    if fx >= LAP:
-      fx -= LAP
-    ix = int(fx)
+    old = iy
     iy = int(y)
+    move += speed * dt
+    d = int(move)
+    move -= d
     dead = iy + BH >= GY
     if dead:
       iy = GY - BH
-    p = pipes[ahead]
-    if p:
-      if ix < p[0] + PW and ix + BW > p[0]:
-        if iy < p[1] or iy + BH > p[2]:
+    for p in pipes:
+      x = p[0] - d
+      if x < BX + BW and x + PW > BX:
+        t = TOPS[p[1]]
+        if iy < t or iy + BH > t + GAP:
           dead = True
           # stop flush against the pipe, not painted over it
-          if ox + BW <= p[0]:
-            ix = p[0] - BW
+          if p[0] >= BX + BW:
+            d = p[0] - BX - BW
           else:
-            iy = max(p[1], min(iy, p[2] - BH))
+            iy = max(t, min(iy, t + GAP - BH))
 
-    # ---- draw the bird ----
-    # Stamp it in the new spot, then wipe the slivers it just left.
-    # It is never erased first, so it cannot blink.
-    draw_bird(ix, iy, 2 if dead else (1 if vy < 0 else 0))
-    k = key(0) or k
-    dx = ix - ox
-    dy = iy - oy
-    if dx < 0 or dx >= BW or dy >= BH or -dy >= BH:
-      wipe(ox, oy, BW, BH)
-    else:
-      if dx:
-        wipe(ox, oy, dx, BH)
-      if dy > 0:
-        wipe(ix, oy, BW - dx, dy)
-      elif dy:
-        wipe(ix, iy + BH, BW - dx, -dy)
+    # ---- draw, back to front ----
+    # Pipes the bird has passed, then the bird, then the rest. That way
+    # a pipe's strip of sky never lands on the bird's tail, and the
+    # bird's strip of sky never stays on a pipe.
+    birdless = True
+    for p in pipes:
+      x = p[0]
+      p[0] = x - d
+      if birdless and p[0] + PW > BX:
+        draw_bird(iy, old)
+        birdless = False
+        k = key(0) or k
+      draw_pipe(p[0], x, names[p[1]])
+      k = key(0) or k
     if dead:
+      stamp("BIRDKO", BX, iy)
       return score, frames * 1000 // max(1, clock() - start), False
 
-    # ---- passed the slot: score it, line up a new pipe there ----
-    # (the upper limit keeps slot 0 waiting until the bird has lapped)
-    x = SLOTS[ahead]
-    if x + PW + 2 < ix < x + 140 and not fresh:
-      if p:
-        score += 1
-        speed = min(MAXSPEED, SPEED + score)
-        gap = max(MINGAP, GAP - score // 2)
-        jobs.append(3)
-        if score > best:
-          best = score
-          jobs.append(4)
-      fresh = new_pipe(x, pipes[1 - ahead][1], gap)
-      if p:
-        jobs.append(0)
-      jobs.append(1)
-      jobs.append(2)
-      pipes[ahead] = fresh
-      ahead = 1 - ahead
+    # ---- score and recycle ----
+    p = pipes[0]
+    if p[2] and p[0] + PW <= BX:
+      p[2] = False
+      score += 1
+      speed = min(MAXSPEED, SPEED + score)
+      jobs.append((68, score))
+      if score > best:
+        best = score
+        jobs.append((262, best))
+    if p[0] <= -PW - PAD:
+      p[0] = pipes[1][0] + SPACE
+      p[1] = next_gap(pipes[1][1])
+      p[2] = True
+      pipes.reverse()
 
-    # ---- one side job per frame, ending with the pen back on SKY ----
+    # ---- change a number a bit at a time, so no frame runs long ----
     if jobs:
-      k = key(0) or k
-      j = jobs.pop(0)
-      if j == 0:
-        wipe(fresh[0], 0, PW, GY)
-      elif j == 1:
-        pipe_body(fresh[0], fresh[1], fresh[2])
-        col(SKY)
-      elif j == 2:
-        pipe_lips(fresh[0], fresh[1], fresh[2])
-        col(SKY)
-        fresh = None
-      elif j < 5:
-        # wipe the old digits, all 15 rows of them
+      j = jobs[0]
+      if len(j) == 2:
         col(DIRT)
-        box(68 if j == 3 else 262, 191, 40, 16)
-        col(SKY)
-        jobs.insert(0, j + 2)
+        jobs[0] = (j[0], j[1], 1)
+      elif j[2] == 1:
+        col(DIRT)
+        box(j[0], 191, 40, 16)
+        col(BLACK)
+        jobs[0] = (j[0], j[1], 2)
       else:
         col(BLACK)
-        if j == 5:
-          draw_text(68, 208, str(score))
-        else:
-          draw_text(262, 208, str(best))
-        col(SKY)
+        draw_text(j[0], 208, str(j[1]))
+        jobs.pop(0)
+    elif pen[0] != SKY:
+      col(SKY)
 
 
 def panel(lines):
@@ -382,11 +360,10 @@ def speed_test():
   ms("color", lambda: set_color(120, 200, 235))
   ms("fill", lambda: box(280, 20, 6, 150))
   ms("text", lambda: draw_text(270, 170, "11"))
-  if pics:
-    ms("image", lambda: gr.drawImage(IMAGES[0], 200, 100 + TOP))
+  ms("bird", lambda: stamp("BIRDFALL", 200, 100))
+  ms("pipe", lambda: stamp("PIPE2", 240, 0))
+  ms("edge", lambda: stamp("EDGE2", 300, 0))
   ms("key", lambda: get_key(0))
-  rows.append("images " + ("yes" if pics else "NO"))
-  rows.append("native " + ("NO" if box is slow_box else "yes"))
   clear()
   disp_clr()
   for s in rows:
@@ -394,19 +371,21 @@ def speed_test():
 
 
 def main():
-  global box, pics
   best = load_best()
   fps = 0
   disp_clr()
-  box = pick_box()
-  col(SKY)
-  pics = have_images()
+  gone = missing_images()
+  if gone:
+    clear()
+    disp_clr()
+    print("Send to ARCHIVE:")
+    for s in gone:
+      print(s)
+    return
   draw_scene(0, best)
-  draw_bird(20, 14, 0)
-  lines = [TITLE, "Any key: flap", "CLEAR: quit"]
-  if not pics:
-    lines.append("BIRD images missing")
-  panel(lines)
+  draw_bird(20, 20)
+  stamp("PIPE2", 276, 0)
+  panel([TITLE, "Any key: flap", "CLEAR: quit"])
   k = wait_tap()
   if k == DEL:
     speed_test()

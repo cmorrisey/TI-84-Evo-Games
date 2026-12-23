@@ -4,33 +4,33 @@ A one-button Flappy Bird style game for the calculator's built-in Python App.
 
 ![Simulated screenshot](screenshot.png)
 
-The pipes hold still and the bird flies through them. When it leaves the right side it comes back in on the left, where the pipes have already been swapped for new ones.
-
 ## Put it on the calculator
 
-You need four files: `FLAPPY.py`, and `BIRDUP.8xv2`, `BIRDDN.8xv2`, `BIRDKO.8xv2` from the `images` folder.
+You need 14 files: `FLAPPY.py` and the 13 `.8xv2` pictures in the `images` folder.
 
 1. Plug the calculator into the computer with a USB cable that carries data. Turn the calculator on.
 2. In Chrome, open <https://connectevo.ti.com> and click **CONNECT TO CALCULATOR**. Pick the TI-84 Evo.
-3. Click **SEND FILES**, then **SEND TO CALCULATOR**. Choose all four files. **Set LOCATION to ARCHIVE for the three `BIRD` images** (the Evo refuses images sent to RAM). Leave `FLAPPY` on RAM. Then send them. When updating, check **Replace existing content**.
+3. Click **SEND FILES**, then **SEND TO CALCULATOR**. Choose all 14 files. **Set LOCATION to ARCHIVE for the 13 pictures** (the Evo refuses pictures sent to RAM). Leave `FLAPPY` on RAM. Then send them. When updating, check **Replace existing content**.
 4. On the calculator, press `prgm`, open the **Python App**, highlight `FLAPPY`, and run it.
 
-Without the images the game still runs, but with a plain block for a bird and at about half the frame rate.
+If any pictures are missing, the game lists them and stops.
 
 ## Controls
 
 - Any key: flap (`enter` and up arrow are comfortable)
 - `clear`: quit. The exit screen shows the best score and frames per second.
-- `del` on the title screen: speed test. It prints how many milliseconds each drawing command takes and whether the bird images were found.
+- `del` on the title screen: speed test. It prints how many milliseconds each drawing command takes.
 
 ## Change it
 
-Colors, title, gravity, speed, and gap size are at the top of `FLAPPY.py`. The bird is drawn in `tools/make_images.py`; run it to rebuild the image files. If you change `SKY`, change it in both files.
+Title, gravity, and speed are at the top of `FLAPPY.py`. The bird, the pipes, the gap size, and the sky color are built into the pictures: change them in `tools/make_images.py`, run it, copy the same numbers into `FLAPPY.py`, and send the pictures again.
 
-## Why the pipes do not scroll
+## How it scrolls
 
-On a real Evo every drawing command takes about 8 ms, even a color change, and the screen cannot be buffered. Scrolling pipes needed about 20 commands a frame, which gave 7 frames per second with visible flicker. Holding the pipes still takes 3 commands a frame.
+On a real Evo every drawing command takes about 8 ms, whether it is a color change, one small rectangle, or a picture, and the screen cannot be buffered. Drawing scrolling pipes out of rectangles took about 20 commands a frame: 7 frames per second, with visible flicker.
+
+Here each pair of pipes is one picture with a see-through gap, and it carries a strip of sky that paints over where it just was. Moving a pair is one command, so a frame is about 3 commands. `EDGE` pictures are the left part of the same pipes, used while they slide in, because it is not documented what the Evo does with a picture that hangs off the screen.
 
 ## Test it on a computer
 
-`python3 tests/sim.py` (needs Pillow) runs the real game against fake TI modules that use timings measured on a real Evo. It checks every finished frame pixel by pixel. The scrolling version ran on a real Evo; this version has only been simulated so far.
+`python3 tests/sim.py` (needs Pillow) runs the real game against fake TI modules that use timings measured on a real Evo. It checks every finished frame pixel by pixel. The previous version ran at 33 frames per second on a real Evo; this scrolling version has only been simulated so far (31).
