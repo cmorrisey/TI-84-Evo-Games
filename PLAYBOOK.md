@@ -100,8 +100,9 @@ What each round taught us:
 
 ## Second game: SKATE
 
-[`skate/`](skate/) was built from this playbook: one skater picture, one picture per obstacle, tap controls, and trick combos that are pure logic. It simulates at 30 FPS. Not yet run on a real Evo. New things it adds:
+[`skate/`](skate/) was built from this playbook: one skater picture, one picture per obstacle, tap controls, and trick combos that are pure logic. The simulator said 30 FPS and a real Evo measured 32 (color 7.5 ms, fill 8.1, text 6.7, skater 9.8, cone 9.2, ledge 10.1, key 0.1). New things it adds:
 
 - **A smarter eraser.** `eraser()` in `skate/make_images.py` puts background only just right of each painted pixel, so an oddly shaped obstacle wipes its trail without touching what is beside it.
 - **Two kinds of jump picture.** In open air the picture has background above and below. Near the ground it has background above only, so it never paints over the street.
 - **Still scenery.** The skyline is drawn once and the action happens in front of a plain wall.
+- **Free decoration.** The graffiti sits where nothing ever crosses it, so it costs nothing except one 12 ms picture when it changes, done on a frame with no text to write.

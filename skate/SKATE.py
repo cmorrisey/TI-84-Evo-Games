@@ -3,10 +3,12 @@
 # DOWN = grab.  Land on a ledge to grind it.  CLEAR = quit.
 # DEL on the title = speed test.
 #
-# Tricks and grinds in one go build a combo: points x tricks. It only
-# counts when you roll away. Land in the middle of a trick and you bail.
+# Every trick, grind and coin adds one to your chain, and the chain
+# multiplies your points. It carries over from jump to jump, but a plain
+# jump with nothing in it loses it. Land in the middle of a trick and
+# you bail. A chain of 10 is TANK MODE.
 #
-# Needs the 13 SK... images, sent to ARCHIVE. See PLAYBOOK.md for why it
+# Needs the 19 SK... images, sent to ARCHIVE. See PLAYBOOK.md for why it
 # draws the way it does: every drawing call takes about 8 to 11 ms, so
 # a frame is one picture for the skater and one per obstacle, and each
 # picture carries the strips of wall that wipe its own trail.
@@ -17,13 +19,17 @@ import ti_graphics as gr
 import time
 
 # ---- EASY STUFF TO CHANGE ----
-TITLE = "SKATE"
+NAME = "TANK"
+TITLE = "PRO SKATER"
 GRAVITY = 600   # pull down, pixels/sec/sec
 OLLIE = -230    # jump speed, pixels/sec
 SPEED = 110     # rolling speed at the start, pixels/sec
 MAXSPEED = 180  # top speed, never over 200 (see LONGEST)
 RAMP_FROM = 8   # obstacles passed before it starts to speed up
 RAMP_TO = 60    # obstacles passed when it hits top speed
+COIN_PTS = 100  # what a coin is worth, before the chain
+TOPCHAIN = 10   # highest multiplier, turns on TANK MODE
+NEWART = 5      # obstacles between new graffiti
 # key: (name, milliseconds, points, pictures)
 TRICKS = {
   24: ("KICKFLIP", 360, 100, ("SKFLIP1", "SKFLIP2", "SKFLIP1")),
@@ -39,10 +45,16 @@ SH = 36
 TRAIL = 12      # rows of wall above and below the skater
 PAD = 9         # columns of wall behind an obstacle
 EDGE = 20       # width of SKLEDGL, the left end of the ledge
-NAMES = ("SKCONE", "SKHYDR", "SKLEDGE")
-WIDE = (18, 18, 120)
-HIGH = (18, 26, 18)
+NAMES = ("SKCONE", "SKHYDR", "SKLEDGE", "SKCOIN")
+WIDE = (18, 18, 120, 14)
+HIGH = (18, 26, 18, 14)
+ROWS = (142, 134, 142, 92)      # top row of each
 LEDGE = 2       # its place in the lists above
+COIN = 3
+MURALS = ("SKART0", "SKART2", "SKART3", "SKART4")
+TANKART = "SKART1"
+ARTX = 104      # right of the skater and above the coins, so nothing
+ARTY = 48       # ever crosses it and it costs nothing until it changes
 
 GROUND = 160    # the wheels touch here
 WALLTOP = 46
@@ -146,7 +158,10 @@ def missing_images():
                      ("SKFLIP2", 16, 18), ("SKSPIN", 16, 18),
                      ("SKGRAB", 18, 20), ("SKCONE", 9, 16),
                      ("SKHYDR", 9, 10), ("SKLEDGE", 9, 9),
-                     ("SKLEDGL", 9, 9)):
+                     ("SKLEDGL", 9, 9), ("SKCOIN", 7, 7),
+                     ("SKART0", 50, 15), ("SKART1", 60, 32),
+                     ("SKART2", 26, 16), ("SKART3", 30, 20),
+                     ("SKART4", 26, 5)):
     try:
       box(100, 60, 130, 60)
       plain = gr.getPixel(100 + x, 60 + y + TOP)
@@ -179,7 +194,7 @@ def draw_city():
     box(x, y, 4, 4)
 
 
-def draw_street(score, best):
+def draw_street(score, best, x, art):
   col(INK)
   box(0, WALLTOP - 2, 320, 2)
   col(WALL)
@@ -191,15 +206,16 @@ def draw_street(score, best):
   col(WHITE)
   draw_text(8, 207, "Score " + str(score))
   draw_text(200, 207, "Best " + str(best))
+  stamp(art, x, ARTY)
   col(WALL)
 
 
-def draw_skater(y, old, pose, floor, rolling):
+def draw_skater(y, old, pose, floor, rolling, got):
   # y and old are where the wheels are now and were last frame.
   if rolling and y == old:
     stamp(pose, SX, y - SH)
     return
-  if y + TRAIL <= floor and (pose != "SKAIR" or y < old):
+  if y + TRAIL <= floor and (pose != "SKAIR" or y < old or got):
     stamp(pose, SX, y - SH - TRAIL)
     return
   # Going down, or close to the ground: no wall below the wheels.
@@ -209,10 +225,26 @@ def draw_skater(y, old, pose, floor, rolling):
     box(SX, y, SW, old - y)
 
 
+def wipe_coin(x):
+  # The skater's picture just covered the middle, so do the sides.
+  for a, b in ((max(x, 0), min(x + WIDE[COIN], SX)),
+               (max(x, SX + SW), x + WIDE[COIN])):
+    if b > a:
+      col(WALL)
+      box(a, ROWS[COIN], b - a, HIGH[COIN])
+
+
+def write_word(j):
+  col(ROAD)
+  box(j[0], j[1] - 17, j[2], 16)
+  col(j[3])
+  draw_text(j[0], j[1], j[4])
+
+
 def draw_thing(x, old, kind):
   # Slide an obstacle from old to x, never hanging off the screen.
   w = WIDE[kind]
-  y = GROUND - HIGH[kind]
+  y = ROWS[kind]
   if x >= 0:
     if x + w + PAD <= 320:
       if kind == LEDGE and old + w + PAD > 320:
@@ -235,30 +267,52 @@ def draw_thing(x, old, kind):
       box(a, y, old + w - a, HIGH[kind])
 
 
+def shout(what, chain):
+  if chain == TOPCHAIN:
+    return NAME + " MODE!"
+  return what + " x" + str(min(chain, TOPCHAIN))
+
+
 def speed_at(n):
   n = min(max(n, RAMP_FROM), RAMP_TO) - RAMP_FROM
   return SPEED + (MAXSPEED - SPEED) * n / (RAMP_TO - RAMP_FROM)
 
 
-def next_thing(last, speed, passed):
-  # [left edge, kind, not passed yet], a fair jump after the last one.
-  x = last[0] + WIDE[last[1]] + max(150, int(speed * 1.2)) + randint(0, 70)
+def add_next(things, last, speed, passed):
+  # Puts a new obstacle a fair jump after the last one, maybe with a
+  # coin, and returns it. Each is [left edge, kind, still in play].
+  x = last[0] + WIDE[last[1]]
+  gap = max(150, int(speed * 1.2)) + randint(0, 70)
+  if last[1] == LEDGE:
+    gap += 60                # room to land after jumping off it
   if passed < 2:
     kind = 0
   else:
     kind = (0, 1, LEDGE, LEDGE, 1, 0)[randint(0, 5)]
-  return [max(x, 330), kind, True]
+    if randint(0, 3) == 0:
+      # A coin on its own, with room for one extra jump.
+      gap += int(speed * 0.85)
+      things.append([x + gap // 2 - 7, COIN, True])
+  new = [max(x + gap, 330), kind, True]
+  things.append(new)
+  if kind == LEDGE and randint(0, 3):
+    # Over the middle of the ledge, just too high to reach by grinding.
+    things.append([new[0] + 53, COIN, True])
+  return new
 
 
 def play(best):
   # Returns (score, frames per second, quit?)
   key = get_key
   clock = now
-  draw_street(0, best)
+  art = MURALS[0]
+  draw_street(0, best, ARTX, art)
+  curb = CURB
   score = 0
   passed = 0
   speed = SPEED
-  things = [[330, 0, True]]
+  last = [330, 0, True]
+  things = [last]
   # Words on the road: [x, bottom, width, color, text, needs drawing]
   label = [8, 186, 200, GOLD, "", False]
   points = [68, 207, 90, WHITE, "0", False]
@@ -273,8 +327,10 @@ def play(best):
   grind = False
   trick = None
   left = 0           # ms the trick still needs
-  chain = 0          # tricks in this combo
-  combo = 0          # points in this combo
+  chain = 0          # tricks in a row
+  combo = 0          # points waiting for a clean landing
+  plain = False      # this jump has nothing in it yet
+  got = None         # where a coin was when it got picked up
   want = 0           # ms an early jump press stays valid
   move = 0.0
   frame_ms = 1000 // FPS
@@ -306,14 +362,16 @@ def play(best):
         trick = TRICKS[k]
         left = trick[1]
         chain += 1
+        plain = False
         combo += trick[2]
-        label[4] = trick[0] + " x" + str(chain)
+        label[4] = shout(trick[0], chain)
         label[5] = True
       k = 0
     if want > 0 and not air:
       want = 0
       air = True
       grind = False
+      plain = True
       vy = float(OLLIE)
 
     # ---- move ----
@@ -324,6 +382,8 @@ def play(best):
     dead = False
     floor = GROUND
     for p in things:
+      if p[1] == COIN:
+        continue
       x = p[0] - d
       if x < SX + 26 and x + WIDE[p[1]] > SX + 4:
         top = GROUND - HIGH[p[1]]
@@ -352,16 +412,34 @@ def play(best):
         elif floor != GROUND:
           grind = True
           chain += 1
-          label[4] = "GRIND x" + str(chain)
+          plain = False
+          label[4] = shout("GRIND", chain)
           label[5] = True
         elif chain:
-          score += combo * chain
-          label[4] = "+" + str(combo * chain)
+          n = min(chain, TOPCHAIN)
+          if combo:
+            score += combo * n
+            label[4] = "+" + str(combo * n) + "  CHAIN x" + str(n)
+            points[5] = True
+            combo = 0
+          if plain:            # a jump with no trick
+            chain = 0
+            label[4] = "CHAIN LOST"
           label[5] = True
-          points[5] = True
-          chain = 0
-          combo = 0
     iy = int(y)
+    got = None
+    for p in things:
+      if (p[1] == COIN and p[2] and p[0] - d < SX + SW
+          and p[0] - d + WIDE[COIN] + PAD > SX
+          and iy - SH < ROWS[COIN] + HIGH[COIN] - 1 and iy > ROWS[COIN] + 1):
+        got = p[0]
+        p[0] = -99
+        p[2] = False
+        chain += 1
+        plain = False
+        combo += COIN_PTS
+        label[4] = shout("COIN", chain)
+        label[5] = True
     if grind:
       combo += ms // 8
 
@@ -378,31 +456,38 @@ def play(best):
     for p in things:
       x = p[0]
       p[0] = x - d
-      if waiting and p[0] + WIDE[p[1]] > SX + 8:
-        draw_skater(iy, old, pose, floor, not air)
+      if waiting and (p[0] + WIDE[p[1]] > SX + 8
+                      or p[1] == COIN and x > -WIDE[COIN]):
+        draw_skater(iy, old, pose, floor, not air, got is not None)
         waiting = False
         k = key(0) or k
       draw_thing(p[0], x, p[1])
       k = key(0) or k
     if waiting:
-      draw_skater(iy, old, pose, floor, not air)
+      draw_skater(iy, old, pose, floor, not air, got is not None)
+    if got is not None:
+      wipe_coin(got)
     if dead:
-      # Clear the part of the last picture the fallen skater won't cover.
       stamp("SKBAIL", SX, iy - SH)
+      points[4] = str(score)
+      record[4] = str(max(score, best))
+      for j in words:          # finish anything half written
+        if j[5] or j is job:
+          write_word(j)
       return score, frames * 1000 // max(1, clock() - start), False
 
     # ---- pass, recycle ----
     for p in things:
-      if p[2] and p[0] + WIDE[p[1]] <= SX:
+      if p[2] and p[1] != COIN and p[0] + WIDE[p[1]] <= SX:
         p[2] = False
         passed += 1
         speed = speed_at(passed)
         score += 10
         points[5] = True
-    if things[0][0] <= -WIDE[things[0][1]]:
+    while things[0][0] <= -WIDE[things[0][1]]:
       things.pop(0)
-    if things[-1][0] < 320:
-      things.append(next_thing(things[-1], speed, passed))
+    if last[0] < 320:
+      last = add_next(things, last, speed, passed)
 
     # ---- words, a step at a time so no frame runs long ----
     if score > best:
@@ -432,13 +517,25 @@ def play(best):
           col(ROAD)
           break
       else:
-        if pen[0] != WALL:
+        # Nothing to write: a good time to change the scenery.
+        tank = chain >= TOPCHAIN
+        c = GOLD if tank else CURB
+        show = TANKART if tank else MURALS[passed // NEWART % len(MURALS)]
+        if show != art:
+          art = show
+          stamp(art, ARTX, ARTY)
+        elif c != curb:
+          if pen[0] != c:
+            col(c)
+          else:
+            box(0, GROUND, 320, 4)
+            curb = c
+        elif pen[0] != WALL:
           col(WALL)
 
 
-def panel(lines):
+def panel(lines, y):
   h = len(lines) * 19 + 8
-  y = 102 - h // 2
   col(INK)
   box(48, y - 3, 224, h + 6)
   col(WHITE)
@@ -465,6 +562,8 @@ def speed_test():
   ms("skater", lambda: stamp("SKAIR", 200, 60))
   ms("cone", lambda: stamp("SKCONE", 240, 100))
   ms("ledge", lambda: stamp("SKLEDGE", 20, 100))
+  ms("coin", lambda: stamp("SKCOIN", 240, 100))
+  ms("graffiti", lambda: stamp("SKART0", 100, 60))
   ms("key", lambda: get_key(0))
   clear()
   disp_clr()
@@ -485,10 +584,10 @@ def main():
       print(s)
     return
   draw_city()
-  draw_street(0, best)
+  draw_street(0, best, 56, MURALS[0])
   stamp("SKROLL", 10, GROUND - SH)
   stamp("SKCONE", 288, GROUND - 18)
-  panel([TITLE, "UP: ollie", "LEFT: kickflip", "RIGHT: 360 spin", "DOWN: grab"])
+  panel([TITLE, "UP ollie  DOWN grab", "LEFT flip  RIGHT spin"], 91)
   k = wait_tap()
   if k == DEL:
     speed_test()
@@ -502,8 +601,8 @@ def main():
     if quit:
       break
     time.sleep(0.6)
-    panel(["NEW BEST!" if new else "BAIL!",
-           "Score " + str(score), "Any key: again"])
+    panel(["NEW BEST, " + NAME + "!" if new else NAME + " BAILED!",
+           "Score " + str(score), "Any key: again"], 70)
     k = wait_tap()
   clear()
   disp_clr()

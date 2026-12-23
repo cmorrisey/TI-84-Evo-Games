@@ -196,6 +196,140 @@ def ledge():
     return im
 
 
+COIN = 14
+ART_W, ART_H = 208, 40         # wall art, in the part of the wall nothing crosses
+
+# Graffiti letters as strokes on a 10 x 14 grid.
+LETTERS = {
+    "T": [[(0, 1), (10, 1)], [(5, 1), (5, 13)]],
+    "A": [[(0, 13), (5, 0), (10, 13)], [(3, 9), (7, 9)]],
+    "N": [[(0, 13), (0, 1), (10, 13), (10, 1)]],
+    "K": [[(0, 0), (0, 13)], [(9, 0), (1, 7), (10, 13)]],
+    "I": [[(5, 0), (5, 13)]],
+    "G": [[(11, 1), (4, 0), (0, 4), (0, 9), (4, 13), (11, 13), (11, 8), (7, 8)]],
+    "S": [[(10, 1), (4, 0), (0, 3), (3, 6), (8, 7), (10, 10), (6, 13), (0, 12)]],
+    "8": [[(5, 6), (1, 3), (5, 0), (9, 3), (5, 6), (0, 10), (5, 13), (10, 10), (5, 6)]],
+    "E": [[(9, 0), (0, 0), (0, 13), (10, 13)], [(0, 6), (7, 6)]],
+    "R": [[(0, 13), (0, 0), (7, 0), (9, 3), (7, 6), (1, 7), (10, 13)]],
+    "D": [[(0, 0), (0, 13), (6, 12), (10, 7), (6, 1), (0, 0)]],
+    "O": [[(5, 0), (0, 4), (0, 9), (5, 13), (10, 9), (10, 4), (5, 0)]],
+    "B": [[(0, 0), (0, 13), (7, 13), (9, 10), (7, 7), (0, 6), (6, 6), (8, 3), (6, 0), (0, 0)]],
+    "M": [[(0, 13), (0, 0), (5, 8), (10, 0), (10, 13)]],
+    "!": [[(5, 0), (5, 8)], [(5, 13), (5, 13)]],
+}
+
+
+def stroke(d, pts, color, r):
+    d.line(pts, fill=color, width=r * 2, joint="curve")
+    for x, y in pts:
+        d.ellipse([x - r, y - r, x + r - 1, y + r - 1], fill=color)
+
+
+def tag(d, words, x, y, size, step, fill, shine, shadow, r=4):
+    """Fat bubble letters: drop shadow, outline, color, then a shine line."""
+    spots = []
+    for i, ch in enumerate(words):
+        lift = (0, 3, -1, 2, 0, 3)[i % 6]
+        for line in LETTERS.get(ch, []):
+            spots.append([(x + i * step + round(a * size), y + lift + round(b * size)) for a, b in line])
+    for grow, color, off in ((r + 2, shadow, 3), (r + 2, INK, 0), (r, fill, 0)):
+        for pts in spots:
+            stroke(d, [(a + off, b + off) for a, b in pts], color, grow)
+    for pts in spots:
+        d.line([(a - 1, b - 2) for a, b in pts], fill=shine, width=1)
+
+
+def star(d, x, y, r, color):
+    import math
+    pts = []
+    for i in range(10):
+        q = r if i % 2 == 0 else r * 0.45
+        a = math.pi * (i / 5 - 0.5)
+        pts.append((x + q * math.cos(a), y + q * math.sin(a)))
+    d.polygon(pts, fill=color, outline=INK)
+
+
+def drips(d, spots, color):
+    for x, y, n in spots:
+        d.line([(x, y), (x, y + n)], fill=color, width=2)
+
+
+def art(n):
+    im = Image.new("RGB", (ART_W, ART_H), WALL)
+    d = ImageDraw.Draw(im)
+    PINK, LIME, SKY, SUN, PLUM = (255, 64, 152), (120, 232, 56), (48, 176, 255), (255, 208, 48), (120, 56, 200)
+    if n == 0:                            # his name, big
+        d.ellipse([4, 2, 70, 38], fill=SUN)
+        d.ellipse([130, 4, 204, 38], fill=SUN)
+        drips(d, ((58, 30, 8), (96, 30, 8), (150, 30, 9)), PINK)
+        tag(d, "TANK", 36, 8, 1.75, 38, PINK, (255, 192, 224), PLUM, 5)
+        star(d, 16, 18, 11, LIME)
+        star(d, 192, 20, 11, LIME)
+    elif n == 1:                          # a tank, for TANK MODE
+        d.ellipse([140, 0, 206, 39], fill=(255, 112, 32), outline=INK)
+        star(d, 173, 20, 19, SUN)
+        d.rectangle([84, 11, 138, 17], fill=INK)
+        d.rectangle([84, 13, 136, 15], fill=LIME)
+        d.rectangle([132, 9, 140, 19], fill=INK)
+        d.rounded_rectangle([44, 3, 90, 22], 7, fill=INK)
+        d.rounded_rectangle([46, 5, 88, 20], 6, fill=LIME)
+        d.rounded_rectangle([20, 17, 112, 28], 4, fill=INK)
+        d.rounded_rectangle([22, 19, 110, 26], 3, fill=(72, 176, 48))
+        d.rounded_rectangle([14, 26, 118, 39], 6, fill=INK)
+        for x in range(20, 108, 13):
+            d.ellipse([x, 28, x + 9, 37], fill=(176, 168, 192))
+            d.ellipse([x + 3, 31, x + 6, 34], fill=INK)
+        d.ellipse([54, 7, 65, 18], fill=SHOE, outline=INK)
+        d.ellipse([70, 7, 81, 18], fill=SHOE, outline=INK)
+        d.rectangle([60, 11, 63, 15], fill=INK)
+        d.rectangle([76, 11, 79, 15], fill=INK)
+        d.line([(53, 5), (65, 9)], fill=INK, width=2)
+        d.line([(82, 5), (70, 9)], fill=INK, width=2)
+    elif n == 2:                          # crown and KING
+        d.polygon([(8, 33), (4, 8), (17, 19), (27, 3), (37, 19), (50, 8), (46, 33)], fill=SUN, outline=INK)
+        d.line([(9, 33), (45, 33)], fill=INK, width=3)
+        for x, c in ((14, PINK), (26, SKY), (38, PINK)):
+            d.ellipse([x - 2, 23, x + 3, 28], fill=c, outline=INK)
+        drips(d, ((76, 30, 8), (146, 30, 8)), SKY)
+        tag(d, "KING", 66, 8, 1.75, 36, SKY, (200, 240, 255), PLUM, 4)
+    elif n == 3:                          # SK8 and a spray can
+        tag(d, "SK8", 14, 8, 1.75, 38, LIME, (224, 255, 192), (24, 112, 88), 5)
+        drips(d, ((30, 32, 6), (100, 32, 7)), LIME)
+        for x, y, r, c in ((140, 20, 17, PINK), (160, 13, 9, SKY), (158, 30, 8, SUN)):
+            d.ellipse([x - r, y - r, x + r, y + r], fill=c)
+        d.rounded_rectangle([178, 11, 197, 38], 3, fill=INK)
+        d.rectangle([180, 13, 195, 36], fill=(224, 48, 56))
+        d.rectangle([180, 20, 195, 28], fill=SHOE)
+        d.rectangle([183, 4, 192, 11], fill=INK)
+        d.rectangle([185, 6, 190, 9], fill=(176, 168, 192))
+        d.rectangle([176, 6, 183, 9], fill=INK)
+    elif n == 4:                          # one-eyed monster yelling SEND IT
+        d.rounded_rectangle([4, 4, 48, 39], 12, fill=INK)
+        d.rounded_rectangle([6, 6, 46, 39], 10, fill=PLUM)
+        d.polygon([(10, 8), (6, 0), (18, 5)], fill=SUN, outline=INK)
+        d.polygon([(42, 8), (46, 0), (34, 5)], fill=SUN, outline=INK)
+        d.ellipse([16, 7, 36, 24], fill=SHOE, outline=INK)
+        d.ellipse([24, 11, 32, 20], fill=INK)
+        d.rectangle([28, 13, 29, 14], fill=SHOE)
+        d.rounded_rectangle([12, 27, 40, 36], 4, fill=INK)
+        for x in (15, 22, 29, 35):
+            d.polygon([(x, 28), (x + 4, 28), (x + 2, 32)], fill=SHOE)
+        tag(d, "SEND", 62, 11, 1.25, 24, SUN, (255, 248, 200), PINK, 4)
+        tag(d, "IT!", 160, 11, 1.25, 17, SUN, (255, 248, 200), PINK, 4)
+    return im
+
+
+def coin():
+    im = Image.new("RGB", (COIN, COIN), CLEAR)
+    d = ImageDraw.Draw(im)
+    d.ellipse([0, 0, 13, 13], fill=INK)
+    d.ellipse([1, 1, 12, 12], fill=(255, 200, 24))
+    d.ellipse([3, 3, 10, 10], fill=(216, 136, 16))
+    d.ellipse([4, 3, 10, 9], fill=(255, 224, 88))
+    d.line([(6, 4), (6, 9)], fill=SHOE, width=2)
+    return im
+
+
 def make():
     pics = {"SKROLL": skater("ROLL"), "SKGRIND": skater("GRIND"), "SKBAIL": skater("BAIL"),
             "SKLOW": around(skater("AIR"), TRAIL, 0)}
@@ -206,6 +340,9 @@ def make():
     pics["SKHYDR"] = eraser(hydrant())
     pics["SKLEDGE"] = eraser(ledge())
     pics["SKLEDGL"] = ledge().crop((0, 0, EDGE, LEDGE_H))
+    pics["SKCOIN"] = eraser(coin())
+    for n in range(5):
+        pics["SKART%d" % n] = art(n)
     return pics
 
 
@@ -243,3 +380,7 @@ if __name__ == "__main__":
             sheet.paste(f().resize([v * 4 for v in f().size], 0), (x, 530 - (20 if f is hydrant else 0)))
             x += 120
         sheet.save(sys.argv[1])
+        wall = Image.new("RGB", (ART_W * 4 + 20, 5 * (ART_H * 4 + 12)), WALL)
+        for n in range(5):
+            wall.paste(art(n).resize((ART_W * 4, ART_H * 4), 0), (10, 6 + n * (ART_H * 4 + 12)))
+        wall.save(sys.argv[1].replace(".png", "-art.png"))

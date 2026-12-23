@@ -15,15 +15,19 @@ An endless street skating game for the calculator's built-in Python App.
 | `clear` | Quit and show the frame rate | |
 
 - Jump over cones and hydrants. Land on a ledge to grind it.
-- Tricks and grinds build a combo: points times the number of tricks. It counts only when you roll away.
+- Every trick, grind and coin adds one to your chain, and the chain multiplies your points. It carries over from jump to jump.
+- A plain jump with nothing in it loses the chain.
+- Coins float over ledges and in some of the gaps, just too high to reach without an extra jump. 100 points each, times the chain.
+- A chain of 10 is the top multiplier and turns on TANK MODE.
+- The graffiti changes every 5 obstacles. Change `NAME` at the top of `SKATE.py` for the words, and `art()` in `make_images.py` for the murals.
 - Land in the middle of a trick and you bail.
 - It speeds up from the 8th obstacle to the 60th, then stays there.
 - `del` on the title screen runs a speed test.
 
 ## Put it on the calculator
 
-Send `SKATE.py` and the 13 `.8xv2` pictures in `images`, the same way as [FLAPPY](../README.md#put-it-on-the-calculator): pictures to **ARCHIVE**, `SKATE` to **RAM**.
+Send `SKATE.py` and the 19 `.8xv2` pictures in `images`, the same way as [FLAPPY](../README.md#put-it-on-the-calculator): pictures to **ARCHIVE**, `SKATE` to **RAM**.
 
 ## Test it on a computer
 
-`python3 skate/sim.py` (needs Pillow). Simulated at 30 frames per second. Not yet run on a real Evo.
+`python3 skate/sim.py` (needs Pillow). The first version measured 32 frames per second on a real Evo. This one, with coins and graffiti, simulates at 30.

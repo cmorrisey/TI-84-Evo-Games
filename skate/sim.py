@@ -15,8 +15,8 @@ sys.path.insert(0, str(HERE.parent / "tools"))
 import make_images
 SRC = (HERE / "SKATE.py").read_text()
 LINES = SRC.splitlines()
-LOGIC = 3.5                    # ms of plain Python per frame, a guess
-CALL = dict(color=7.3, fill=8.3, text=6.7, key=0.2)
+LOGIC = 3.0                    # ms of plain Python per frame, a guess
+CALL = dict(color=7.5, fill=8.1, text=6.7, key=0.1)
 
 
 def load(f):
@@ -49,7 +49,7 @@ def cutout(im, wall):
     return out
 
 
-def run(seed, passed=60, human=0, tricks=True, top=False, check=True, film=None, slow=1.0, held=False):
+def run(seed, passed=60, human=0, tricks=True, top=False, check=True, film=None, slow=1.0, held=False, greedy=True):
     img = Image.new("RGB", (320, 210), "white")
     d = ImageDraw.Draw(img)
     rng = random.Random(seed + 999)
@@ -90,7 +90,7 @@ def run(seed, passed=60, human=0, tricks=True, top=False, check=True, film=None,
 
     def draw_image(name, x, y):
         p = PICS[name]
-        tick(9.0 + p.width * p.height * 0.00034)
+        tick(9.05 + p.width * p.height * 0.00039)
         assert x >= 0 and y >= 30 and x + p.width <= 320 and y - 30 + p.height <= 210, (name, x, y)
         img.paste(p, (x, y - 30), p)
         after()
@@ -110,12 +110,13 @@ def run(seed, passed=60, human=0, tricks=True, top=False, check=True, film=None,
         GR, SX = G["GROUND"], G["SX"]
         want = Image.new("RGB", (320, GR - G["WALLTOP"]), G["WALL"])
         top = G["WALLTOP"]
+        want.paste(PICS[L["art"]], (G["ARTX"], G["ARTY"] - top))
 
         def thing(p):
             x, kind = p[0], p[1]
             w, h = G["WIDE"][kind], G["HIGH"][kind]
             pic = PICS[G["NAMES"][kind]].crop((0, 0, w, h))
-            y = GR - h - top
+            y = G["ROWS"][kind] - top
             if x < 0:
                 if x + w > 0:
                     pic = pic.crop((0, 0, x + w, h))
@@ -128,7 +129,7 @@ def run(seed, passed=60, human=0, tricks=True, top=False, check=True, film=None,
                 last = e.crop((e.width - 1, 0, e.width, h))
                 for i in range(x + e.width, min(320, x + w)):
                     want.paste(last, (i, y))
-        behind = [p for p in L["things"] if p[0] + G["WIDE"][p[1]] <= SX + 8]
+        behind = [p for p in L["things"] if p[1] != G["COIN"] and p[0] + G["WIDE"][p[1]] <= SX + 8]
         for p in L["things"]:
             if p in behind:
                 thing(p)
@@ -167,16 +168,23 @@ def run(seed, passed=60, human=0, tricks=True, top=False, check=True, film=None,
             for x, y0, t, c in ((8, 207, "Score %d" % L["score"], G["WHITE"]), (200, 207, "Best %d" % L["best"], G["WHITE"]),
                                 (8, 186, L["label"][4], G["GOLD"])):
                 write(road, x, y0 - 164, t, c)
+            strip = img.crop((0, GR, 320, GR + 4)).getcolors()
+            if strip != [(1280, L["curb"])]:
+                s["text"] += 1
             if ImageChops.difference(road, img.crop((0, 164, 320, 210))).getbbox():
                 s["text"] += 1
 
     def bot(L):
         SX = G["SX"]
         v = L["speed"]
-        ahead = [p for p in L["things"] if p[0] + G["WIDE"][p[1]] > SX + 4]
+        coins = [p for p in L["things"] if p[1] == G["COIN"] and p[2]]
+        ahead = [p for p in L["things"] if p[1] != G["COIN"] and p[0] + G["WIDE"][p[1]] > SX + 4]
         if held and L["frames"] > 60:
             return 0
         if not L["air"]:
+            near = coins and SX - 10 < coins[0][0] < SX + 32 + 0.25 * v
+            if greedy and near and rng.random() < (0.2 if human else 1):
+                return 25
             if not ahead or L["grind"]:
                 return 0
             p = ahead[0]
@@ -219,6 +227,8 @@ def run(seed, passed=60, human=0, tricks=True, top=False, check=True, film=None,
             s["most"], s["calls"] = max(s["most"], s["calls"]), 0
             s["t"] += LOGIC
             s["passed"], s["points"] = L["passed"], L["score"]
+            s["coins"] = s.get("coins", 0) + (L["got"] is not None)
+            s["chain"] = max(s.get("chain", 0), L["chain"])
             if check:
                 compare(L)
         if L["passed"] >= passed:
@@ -265,7 +275,7 @@ def job(a):
     kind, seed = a
     s = run(seed, passed=60 if kind != "human" else 120, human=55 if kind == "human" else 0, top=kind == "top",
             slow=1.4 if kind == "slow" else 1, check=kind != "human")
-    out = {k: s.get(k) for k in ("fps", "bad", "worst", "blink", "text", "passed", "points", "why", "most", "t")}
+    out = {k: s.get(k) for k in ("fps", "bad", "worst", "blink", "text", "passed", "points", "why", "most", "t", "coins", "chain")}
     out["mid"] = statistics.median(s["dts"][1:])
     out["slow"] = sorted(s["dts"])[int(len(s["dts"]) * .95)]
     return out
@@ -284,12 +294,13 @@ def main():
             words, min(o["fps"] for o in ex), max(o["fps"] for o in ex), statistics.median(o["mid"] for o in ex),
             statistics.median(o["slow"] for o in ex), sum(o["passed"] >= 60 for o in ex), len(ex)))
         print("   frames with leftovers, wrong text, skater blinks:", tot, "most wrong pixels:", max(o["worst"] for o in ex))
+        print("   coins and longest chain, middle run:", *[statistics.median(o[k] for o in ex) for k in ("coins", "chain")])
         w = max(ex, key=lambda o: o["worst"])
         if w["why"]:
             print("   worst:", w["why"])
         fail |= tot["text"] > 0 or tot["blink"] > 0 or max(o["worst"] for o in ex) > 40 or any(o["passed"] < 60 for o in ex)
     hu = [o for w, o in zip(work, out) if w[0] == "human"]
-    for k in ("passed", "points"):
+    for k in ("passed", "points", "coins", "chain"):
         q = sorted(o[k] for o in hu)
         print("human-like bot,", k, "median", statistics.median(q), "quartiles", q[len(q) // 4], q[len(q) * 3 // 4])
     try:
