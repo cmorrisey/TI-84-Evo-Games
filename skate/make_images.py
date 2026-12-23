@@ -5,13 +5,14 @@ usage: python3 skate/make_images.py [preview.png]      (needs Pillow)
 Every number in CAPITALS here that also exists in SKATE.py must match it.
 """
 import pathlib, sys
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageOps
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "tools"))
 from evo_image import build, parse, rgb565
+from backdrop import backdrop
 
-WALL = (184, 200, 224)         # the plain wall everything moves in front of
+WALL = (208, 204, 200)         # the plain wall everything moves in front of
 SW, SH = 32, 36                # skater
 TRAIL = 12                     # rows of wall above and below the skater
 PAD = 9                        # columns of wall behind an obstacle
@@ -73,6 +74,32 @@ def board(d, y=31):
     d.line([(5, y + 1), (26, y + 1)], fill=UNDER)
 
 
+def tilted(d, a, b, wheel_side=1, color=UNDER):
+    """A board from a to b, at any angle, wheels on one side of it."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    n = (dx * dx + dy * dy) ** .5
+    nx, ny = -dy / n * wheel_side, dx / n * wheel_side
+    for f in (.24, .76):
+        wheels(d, (round(a[0] + dx * f + nx * 2.4),), round(a[1] + dy * f + ny * 2.4))
+    d.line([a, b], fill=INK, width=4)
+    d.line([(a[0] + dx * .1 + nx, a[1] + dy * .1 + ny), (b[0] - dx * .1 + nx, b[1] - dy * .1 + ny)], fill=color, width=1)
+
+
+def sparks(d, spots):
+    for x, y in spots:
+        d.point((x, y), fill=(255, 176, 32))
+
+
+def front_head(d, x, y):
+    head(d, x, y)
+    d.rectangle([x + 7, y - 2, x + 10, y + 1], fill=WALL)
+    d.rectangle([x - 6, y - 2, x + 6, y + 1], fill=INK)
+    d.rectangle([x - 5, y - 1, x + 5, y], fill=CAPD)
+    d.rectangle([x - 5, y + 2, x + 5, y + 4], fill=SKIN)
+    d.rectangle([x - 3, y + 2, x - 2, y + 4], fill=INK)
+    d.rectangle([x + 2, y + 2, x + 3, y + 4], fill=INK)
+
+
 def body(d, hip, neck, feet, hands):
     limb(d, [neck, hands[0]], HOODD, 3)
     for f in feet:
@@ -124,6 +151,77 @@ def skater(pose):
         board(d)
         body(d, (13, 24), (16, 19), ((8, 27), (20, 27)), ((5, 11), (27, 28)))
         head(d, 18, 11)
+    elif pose == "HEEL":            # rolled toward us, wood showing
+        d.rounded_rectangle([1, 26, 30, 34], 3, fill=INK)
+        d.rounded_rectangle([2, 27, 29, 33], 3, fill=DECK)
+        d.line([(5, 30), (26, 30)], fill=(200, 120, 64))
+        body(d, (14, 18), (15, 15), ((9, 22), (20, 22)), ((4, 11), (27, 11)))
+        head(d, 16, 7)
+    elif pose == "HOVER":           # flat, but feet off it
+        board(d)
+        body(d, (14, 18), (15, 15), ((7, 22), (22, 22)), ((3, 12), (28, 12)))
+        head(d, 16, 7)
+    elif pose == "SHOVE":           # swung round, end on
+        wheels(d, (13, 19), 33)
+        d.rounded_rectangle([10, 28, 22, 32], 2, fill=INK)
+        d.line([(12, 30), (20, 30)], fill=UNDER)
+        body(d, (14, 18), (15, 15), ((6, 22), (23, 22)), ((3, 12), (28, 12)))
+        head(d, 16, 7)
+    elif pose == "TRE1":            # corkscrewing: up to the right
+        tilted(d, (5, 34), (27, 25), -1)
+        body(d, (14, 17), (15, 14), ((7, 20), (21, 19)), ((3, 9), (28, 9)))
+        head(d, 16, 7)
+    elif pose == "TRE2":            # and down to the right
+        tilted(d, (5, 25), (27, 33), 1, (200, 120, 64))
+        body(d, (14, 17), (15, 14), ((7, 19), (21, 20)), ((3, 9), (28, 9)))
+        head(d, 16, 7)
+    elif pose == "AIRL":            # half way round, facing back
+        return ImageOps.mirror(skater("AIR"))
+    elif pose == "FRONT":           # facing us, board end on
+        wheels(d, (12, 20), 33)
+        d.rectangle([10, 29, 22, 31], fill=INK)
+        d.line([(12, 30), (20, 30)], fill=UNDER)
+        body(d, (16, 22), (16, 17), ((11, 26), (18, 26)), ((25, 21), (6, 21)))
+        front_head(d, 16, 9)
+    elif pose == "CHRIST":          # arms wide, legs straight, board in hand
+        limb(d, [(15, 21), (14, 31)], JEAND, 4)
+        limb(d, [(16, 21), (17, 31)], JEAN, 4)
+        d.rectangle([11, 32, 20, 34], fill=INK)
+        d.rectangle([12, 32, 19, 33], fill=SHOE)
+        limb(d, [(16, 16), (3, 15)], HOOD, 3)
+        limb(d, [(16, 16), (26, 15)], HOOD, 3)
+        limb(d, [(16, 21), (16, 17)], HOOD, 8)
+        d.ellipse([1, 14, 4, 17], fill=SKIN)
+        tilted(d, (28, 3), (28, 28), 1)
+        d.ellipse([25, 14, 28, 17], fill=SKIN)
+        head(d, 15, 8)
+    elif pose in ("MANUAL", "MANUALW"):       # back wheels only
+        w = pose[-1] == "W"
+        wheels(d, (8,), 33)
+        wheels(d, (24,), 24 if w else 26)
+        d.line([(3, 33), (29, 21 if w else 23)], fill=INK, width=4)
+        d.line([(8, 32), (26, 24 if w else 26)], fill=UNDER)
+        body(d, (12, 21), (11 if w else 12, 16), ((9, 27), (20, 22 if w else 23)),
+             ((3, 7), (25, 9)) if w else ((3, 13), (26, 16)))
+        head(d, 11 if w else 13, 8)
+    elif pose in ("NOSE", "NOSEW"):           # front wheels only
+        w = pose[-1] == "W"
+        wheels(d, (24,), 33)
+        wheels(d, (8,), 24 if w else 26)
+        d.line([(2, 21 if w else 23), (28, 33)], fill=INK, width=4)
+        d.line([(5, 24 if w else 26), (23, 32)], fill=UNDER)
+        body(d, (16, 21), (19 if w else 18, 16), ((9, 22 if w else 23), (20, 27)),
+             ((6, 7), (29, 8)) if w else ((6, 15), (29, 17)))
+        head(d, 20 if w else 19, 8)
+    elif pose == "SLIDE":           # board turned sideways, leaning back
+        d.rounded_rectangle([10, 29, 25, 34], 2, fill=INK)
+        d.line([(12, 32), (23, 32)], fill=UNDER)
+        wheels(d, (13, 22), 33)
+        body(d, (11, 22), (9, 17), ((13, 27), (19, 27)), ((2, 25), (22, 12)))
+        head(d, 10, 9)
+        sparks(d, ((27, 33), (29, 31), (28, 35), (31, 33), (30, 35), (26, 35)))
+    elif pose == "FAKIE":
+        return ImageOps.mirror(skater("ROLL"))
     elif pose == "BAIL":
         d.line([(1, 16), (6, 6)], fill=INK, width=4)
         d.line([(2, 16), (7, 6)], fill=UNDER, width=1)
@@ -197,126 +295,6 @@ def ledge():
 
 
 COIN = 14
-ART_W, ART_H = 208, 40         # wall art, in the part of the wall nothing crosses
-
-# Graffiti letters as strokes on a 10 x 14 grid.
-LETTERS = {
-    "T": [[(0, 1), (10, 1)], [(5, 1), (5, 13)]],
-    "A": [[(0, 13), (5, 0), (10, 13)], [(3, 9), (7, 9)]],
-    "N": [[(0, 13), (0, 1), (10, 13), (10, 1)]],
-    "K": [[(0, 0), (0, 13)], [(9, 0), (1, 7), (10, 13)]],
-    "I": [[(5, 0), (5, 13)]],
-    "G": [[(11, 1), (4, 0), (0, 4), (0, 9), (4, 13), (11, 13), (11, 8), (7, 8)]],
-    "S": [[(10, 1), (4, 0), (0, 3), (3, 6), (8, 7), (10, 10), (6, 13), (0, 12)]],
-    "8": [[(5, 6), (1, 3), (5, 0), (9, 3), (5, 6), (0, 10), (5, 13), (10, 10), (5, 6)]],
-    "E": [[(9, 0), (0, 0), (0, 13), (10, 13)], [(0, 6), (7, 6)]],
-    "R": [[(0, 13), (0, 0), (7, 0), (9, 3), (7, 6), (1, 7), (10, 13)]],
-    "D": [[(0, 0), (0, 13), (6, 12), (10, 7), (6, 1), (0, 0)]],
-    "O": [[(5, 0), (0, 4), (0, 9), (5, 13), (10, 9), (10, 4), (5, 0)]],
-    "B": [[(0, 0), (0, 13), (7, 13), (9, 10), (7, 7), (0, 6), (6, 6), (8, 3), (6, 0), (0, 0)]],
-    "M": [[(0, 13), (0, 0), (5, 8), (10, 0), (10, 13)]],
-    "!": [[(5, 0), (5, 8)], [(5, 13), (5, 13)]],
-}
-
-
-def stroke(d, pts, color, r):
-    d.line(pts, fill=color, width=r * 2, joint="curve")
-    for x, y in pts:
-        d.ellipse([x - r, y - r, x + r - 1, y + r - 1], fill=color)
-
-
-def tag(d, words, x, y, size, step, fill, shine, shadow, r=4):
-    """Fat bubble letters: drop shadow, outline, color, then a shine line."""
-    spots = []
-    for i, ch in enumerate(words):
-        lift = (0, 3, -1, 2, 0, 3)[i % 6]
-        for line in LETTERS.get(ch, []):
-            spots.append([(x + i * step + round(a * size), y + lift + round(b * size)) for a, b in line])
-    for grow, color, off in ((r + 2, shadow, 3), (r + 2, INK, 0), (r, fill, 0)):
-        for pts in spots:
-            stroke(d, [(a + off, b + off) for a, b in pts], color, grow)
-    for pts in spots:
-        d.line([(a - 1, b - 2) for a, b in pts], fill=shine, width=1)
-
-
-def star(d, x, y, r, color):
-    import math
-    pts = []
-    for i in range(10):
-        q = r if i % 2 == 0 else r * 0.45
-        a = math.pi * (i / 5 - 0.5)
-        pts.append((x + q * math.cos(a), y + q * math.sin(a)))
-    d.polygon(pts, fill=color, outline=INK)
-
-
-def drips(d, spots, color):
-    for x, y, n in spots:
-        d.line([(x, y), (x, y + n)], fill=color, width=2)
-
-
-def art(n):
-    im = Image.new("RGB", (ART_W, ART_H), WALL)
-    d = ImageDraw.Draw(im)
-    PINK, LIME, SKY, SUN, PLUM = (255, 64, 152), (120, 232, 56), (48, 176, 255), (255, 208, 48), (120, 56, 200)
-    if n == 0:                            # his name, big
-        d.ellipse([4, 2, 70, 38], fill=SUN)
-        d.ellipse([130, 4, 204, 38], fill=SUN)
-        drips(d, ((58, 30, 8), (96, 30, 8), (150, 30, 9)), PINK)
-        tag(d, "TANK", 36, 8, 1.75, 38, PINK, (255, 192, 224), PLUM, 5)
-        star(d, 16, 18, 11, LIME)
-        star(d, 192, 20, 11, LIME)
-    elif n == 1:                          # a tank, for TANK MODE
-        d.ellipse([140, 0, 206, 39], fill=(255, 112, 32), outline=INK)
-        star(d, 173, 20, 19, SUN)
-        d.rectangle([84, 11, 138, 17], fill=INK)
-        d.rectangle([84, 13, 136, 15], fill=LIME)
-        d.rectangle([132, 9, 140, 19], fill=INK)
-        d.rounded_rectangle([44, 3, 90, 22], 7, fill=INK)
-        d.rounded_rectangle([46, 5, 88, 20], 6, fill=LIME)
-        d.rounded_rectangle([20, 17, 112, 28], 4, fill=INK)
-        d.rounded_rectangle([22, 19, 110, 26], 3, fill=(72, 176, 48))
-        d.rounded_rectangle([14, 26, 118, 39], 6, fill=INK)
-        for x in range(20, 108, 13):
-            d.ellipse([x, 28, x + 9, 37], fill=(176, 168, 192))
-            d.ellipse([x + 3, 31, x + 6, 34], fill=INK)
-        d.ellipse([54, 7, 65, 18], fill=SHOE, outline=INK)
-        d.ellipse([70, 7, 81, 18], fill=SHOE, outline=INK)
-        d.rectangle([60, 11, 63, 15], fill=INK)
-        d.rectangle([76, 11, 79, 15], fill=INK)
-        d.line([(53, 5), (65, 9)], fill=INK, width=2)
-        d.line([(82, 5), (70, 9)], fill=INK, width=2)
-    elif n == 2:                          # crown and KING
-        d.polygon([(8, 33), (4, 8), (17, 19), (27, 3), (37, 19), (50, 8), (46, 33)], fill=SUN, outline=INK)
-        d.line([(9, 33), (45, 33)], fill=INK, width=3)
-        for x, c in ((14, PINK), (26, SKY), (38, PINK)):
-            d.ellipse([x - 2, 23, x + 3, 28], fill=c, outline=INK)
-        drips(d, ((76, 30, 8), (146, 30, 8)), SKY)
-        tag(d, "KING", 66, 8, 1.75, 36, SKY, (200, 240, 255), PLUM, 4)
-    elif n == 3:                          # SK8 and a spray can
-        tag(d, "SK8", 14, 8, 1.75, 38, LIME, (224, 255, 192), (24, 112, 88), 5)
-        drips(d, ((30, 32, 6), (100, 32, 7)), LIME)
-        for x, y, r, c in ((140, 20, 17, PINK), (160, 13, 9, SKY), (158, 30, 8, SUN)):
-            d.ellipse([x - r, y - r, x + r, y + r], fill=c)
-        d.rounded_rectangle([178, 11, 197, 38], 3, fill=INK)
-        d.rectangle([180, 13, 195, 36], fill=(224, 48, 56))
-        d.rectangle([180, 20, 195, 28], fill=SHOE)
-        d.rectangle([183, 4, 192, 11], fill=INK)
-        d.rectangle([185, 6, 190, 9], fill=(176, 168, 192))
-        d.rectangle([176, 6, 183, 9], fill=INK)
-    elif n == 4:                          # one-eyed monster yelling SEND IT
-        d.rounded_rectangle([4, 4, 48, 39], 12, fill=INK)
-        d.rounded_rectangle([6, 6, 46, 39], 10, fill=PLUM)
-        d.polygon([(10, 8), (6, 0), (18, 5)], fill=SUN, outline=INK)
-        d.polygon([(42, 8), (46, 0), (34, 5)], fill=SUN, outline=INK)
-        d.ellipse([16, 7, 36, 24], fill=SHOE, outline=INK)
-        d.ellipse([24, 11, 32, 20], fill=INK)
-        d.rectangle([28, 13, 29, 14], fill=SHOE)
-        d.rounded_rectangle([12, 27, 40, 36], 4, fill=INK)
-        for x in (15, 22, 29, 35):
-            d.polygon([(x, 28), (x + 4, 28), (x + 2, 32)], fill=SHOE)
-        tag(d, "SEND", 62, 11, 1.25, 24, SUN, (255, 248, 200), PINK, 4)
-        tag(d, "IT!", 160, 11, 1.25, 17, SUN, (255, 248, 200), PINK, 4)
-    return im
 
 
 def coin():
@@ -330,19 +308,26 @@ def coin():
     return im
 
 
+GROUND_POSES = {"SKROLL": "ROLL", "SKGRIND": "GRIND", "SKBAIL": "BAIL", "SKMAN": "MANUAL", "SKMANW": "MANUALW",
+                "SKNOSE": "NOSE", "SKNOSEW": "NOSEW", "SKSLIDE": "SLIDE", "SKREV1": "SPIN", "SKREV2": "FAKIE",
+                "SKREV3": "FRONT"}
+AIR_POSES = {"SKAIR": "AIR", "SKFLIP1": "FLIP1", "SKFLIP2": "FLIP2", "SKHEEL": "HEEL", "SKHOVER": "HOVER",
+             "SKSHOVE": "SHOVE", "SKTRE1": "TRE1", "SKTRE2": "TRE2", "SKSPIN": "SPIN", "SKSPIN2": "AIRL",
+             "SKSPIN3": "FRONT", "SKGRAB": "GRAB", "SKXAIR": "CHRIST"}
+
+
 def make():
-    pics = {"SKROLL": skater("ROLL"), "SKGRIND": skater("GRIND"), "SKBAIL": skater("BAIL"),
-            "SKLOW": around(skater("AIR"), TRAIL, 0)}
-    for name, pose in (("SKAIR", "AIR"), ("SKFLIP1", "FLIP1"), ("SKFLIP2", "FLIP2"),
-                       ("SKSPIN", "SPIN"), ("SKGRAB", "GRAB")):
+    pics = {"SKBACK": backdrop(WALL)}
+    for name, pose in GROUND_POSES.items():
+        pics[name] = skater(pose)
+    for name, pose in AIR_POSES.items():
         pics[name] = around(skater(pose), TRAIL, TRAIL)
+    pics["SKLOW"] = around(skater("AIR"), TRAIL, 0)
     pics["SKCONE"] = eraser(cone())
     pics["SKHYDR"] = eraser(hydrant())
     pics["SKLEDGE"] = eraser(ledge())
     pics["SKLEDGL"] = ledge().crop((0, 0, EDGE, LEDGE_H))
     pics["SKCOIN"] = eraser(coin())
-    for n in range(5):
-        pics["SKART%d" % n] = art(n)
     return pics
 
 
@@ -368,19 +353,8 @@ if __name__ == "__main__":
     for name, im in pics.items():
         save(name, im)
     if len(sys.argv) > 1:
-        sheet = Image.new("RGB", (1000, 620), WALL)
-        x = y = 10
-        for pose in ("ROLL", "AIR", "FLIP1", "FLIP2", "SPIN", "GRAB", "GRIND", "BAIL"):
-            sheet.paste(skater(pose).resize((SW * 7, SH * 7), 0), (x, y))
-            x += 240
-            if x > 900:
-                x, y = 10, y + 262
-        x = 10
-        for f in (cone, hydrant, ledge):
-            sheet.paste(f().resize([v * 4 for v in f().size], 0), (x, 530 - (20 if f is hydrant else 0)))
-            x += 120
+        poses = list(GROUND_POSES.values()) + list(AIR_POSES.values())
+        sheet = Image.new("RGB", (6 * 210, 4 * 236), WALL)
+        for i, pose in enumerate(poses):
+            sheet.paste(skater(pose).resize((SW * 6, SH * 6), 0), (10 + i % 6 * 210, 10 + i // 6 * 236))
         sheet.save(sys.argv[1])
-        wall = Image.new("RGB", (ART_W * 4 + 20, 5 * (ART_H * 4 + 12)), WALL)
-        for n in range(5):
-            wall.paste(art(n).resize((ART_W * 4, ART_H * 4), 0), (10, 6 + n * (ART_H * 4 + 12)))
-        wall.save(sys.argv[1].replace(".png", "-art.png"))

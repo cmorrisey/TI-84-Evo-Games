@@ -5,7 +5,7 @@
 | [FLAPPY](flappy/) | [SKATE](skate/) |
 |:---:|:---:|
 | ![A chick flying between scrolling pipes](flappy/preview.gif) | ![A skateboarder doing tricks past a graffiti wall](skate/preview.gif) |
-| One button. Dodge the pipes. It gets faster. | Ollie, flip, spin, grind. Keep the chain alive. |
+| One button. Dodge the pipes. It gets faster. | Flip, grab, grind, manual. 15 tricks, one chain. |
 
 *Clips are from the simulator, which uses timings measured on the calculator.*
 
@@ -13,7 +13,7 @@
 
 <img src="skate/on-calculator.webp" width="480" alt="SKATE running on a TI-84 Evo: a kickflip, a grab, a 360 spin and a ledge grind">
 
-*SKATE's first version, filmed on a TI-84 Evo at 32 frames per second. The coins, chains, and graffiti in the clip above came after.*
+*SKATE's first version, filmed on a TI-84 Evo at 32 frames per second. Most of the tricks, the coins, and the painted wall in the clip above came after.*
 
 ## The challenge
 
@@ -28,7 +28,7 @@ So the fix was not faster code. It was a redesign: **draw the whole game in abou
 | FLAPPY, early version | 7 |
 | FLAPPY, redesigned with smooth scrolling | **28** |
 | SKATE, first version, built from those lessons | **32** |
-| SKATE, finished with coins, chains, and graffiti | **35** |
+| SKATE, second version with coins and chains | **35** |
 
 *One run each. The number moves a little with how much is on screen.*
 

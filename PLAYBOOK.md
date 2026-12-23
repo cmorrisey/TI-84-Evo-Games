@@ -104,5 +104,8 @@ What each round taught us:
 
 - **A smarter eraser.** `eraser()` in `skate/make_images.py` puts background only just right of each painted pixel, so an oddly shaped obstacle wipes its trail without touching what is beside it.
 - **Two kinds of jump picture.** In open air the picture has background above and below. Near the ground it has background above only, so it never paints over the street.
-- **Still scenery.** The skyline is drawn once and the action happens in front of a plain wall.
-- **Free decoration.** The graffiti sits where nothing ever crosses it, so it costs nothing except one 12 ms picture when it changes, done on a frame with no text to write.
+- **One painted backdrop.** The whole scene is a single 320 x 160 picture, drawn once per run. It looks full, but it is plain wall in the skater's column and in the rows where coins and obstacles slide, so the erasers still match. `backdrop.py` checks that pixel by pixel. Everything on the wall stays within 40 of the wall color so it sits back.
+- **Every key counts.** Presses go in a short list, so two fast taps in one frame are both kept. An arrow pressed too early is saved for about 0.2 seconds.
+- **Telling a hold from a tap.** A held key only reports again after 0.45 seconds and then every 0.1. The same key again within 0.55 seconds is treated as still held, which makes "hold to manual" work.
+- **More tricks cost nothing.** A trick is a row in a table plus one or two small pictures. The frame is still one picture for the skater.
+- **Memory:** the 21 KB `SKATE.py` ran in a 110 KB heap on desktop MicroPython.

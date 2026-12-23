@@ -7,13 +7,14 @@ clean drawing of the same moment, nothing drawn off screen, the skater never
 missing between two calls, the words on the road, and that a careful bot can
 always survive. Also prints how a human-like bot does.
 """
-import math, multiprocessing, os, pathlib, random, statistics, sys, types
+import math, multiprocessing, os, pathlib, random, re, statistics, sys, types
 from PIL import Image, ImageChops, ImageDraw
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "tools"))
 import evo_image
 SRC = (HERE / "SKATE.py").read_text()
+WALL = eval(re.search(r"^WALL = (.*)", SRC, re.M).group(1))
 LINES = SRC.splitlines()
 LOGIC = 3.0                    # ms of plain Python per frame, a guess
 CALL = dict(color=7.5, fill=8.1, text=6.7, key=0.1)
@@ -49,12 +50,12 @@ def cutout(im, wall):
     return out
 
 
-def run(seed, passed=60, human=0, tricks=True, top=False, check=True, film=None, slow=1.0, held=False, greedy=True):
+def run(seed, passed=60, human=0, tricks=True, top=False, check=True, film=None, slow=1.0, held=False, greedy=True, script=None, log=None):
     img = Image.new("RGB", (320, 210), "white")
     d = ImageDraw.Draw(img)
     rng = random.Random(seed + 999)
     s = dict(c=None, t=5000.0, printed=[], frames=0, bad=0, worst=0, blink=0, text=0, hidden=0, over=False,
-             quiet=0, dts=[], bails=None, clean=None, starts=[], why=None, most=0, calls=0)
+             quiet=0, dts=[], bails=None, clean=None, starts=[], keys=[], names=set(), why=None, most=0, calls=0)
 
     def game(depth=2):
         f = sys._getframe(depth)
@@ -110,7 +111,7 @@ def run(seed, passed=60, human=0, tricks=True, top=False, check=True, film=None,
         GR, SX = G["GROUND"], G["SX"]
         want = Image.new("RGB", (320, GR - G["WALLTOP"]), G["WALL"])
         top = G["WALLTOP"]
-        want.paste(PICS[L["art"]], (G["ARTX"], G["ARTY"] - top))
+        want.paste(PICS["SKBACK"].convert("RGB").crop((0, top, 320, GR)), (0, 0))
 
         def thing(p):
             x, kind = p[0], p[1]
@@ -137,7 +138,7 @@ def run(seed, passed=60, human=0, tricks=True, top=False, check=True, film=None,
         # whichever pose is on screen must be there completely
         got = img.crop((0, top, 320, GR))
         best = None
-        likely = "SKLOW" if L["pose"] == "SKAIR" else L["pose"]
+        likely = "SKLOW" if L["pose"] == "SKAIR" else L.get("pose", "SKROLL")
         for n in sorted(SKATERS, key=lambda n: n != likely):
             c = SKATERS[n]
             w2 = want.copy()
@@ -184,7 +185,7 @@ def run(seed, passed=60, human=0, tricks=True, top=False, check=True, film=None,
         if not L["air"]:
             near = coins and SX - 10 < coins[0][0] < SX + 32 + 0.25 * v
             if greedy and near and rng.random() < (0.2 if human else 1):
-                return 25
+                return 105
             if not ahead or L["grind"]:
                 return 0
             p = ahead[0]
@@ -193,16 +194,30 @@ def run(seed, passed=60, human=0, tricks=True, top=False, check=True, film=None,
                 s["aim"] = rng.gauss(0, human) / 1000
                 s["greed"] = rng.random()
             lead = 0.2 * v + SX + 26 if p[1] == G["LEDGE"] else 0.383 * v + SX + 7
-            return 25 if p[0] <= lead + s["aim"] * v else 0
-        if L["trick"] is None and tricks and L["frames"] > s.get("next", 0):
-            fall = (-L["vy"] + math.sqrt(max(0, L["vy"] ** 2 + 2 * G["GRAVITY"] * (142 - L["y"])))) / G["GRAVITY"]
-            for k, need in ((26, 480), (24, 360), (34, 240)):
-                spare = fall * 1000 - need
-                if spare > (rng.gauss(90, human * 1.5) if human else 90):
-                    if not human or rng.random() < 0.5:
-                        return k
-            s["next"] = L["frames"] + 3
+            return 105 if p[0] <= lead + s["aim"] * v else 0
+        if tricks and L["trick"] is None and not L["pad"] and not s["keys"] and s["t"] > s.get("next", 0):
+            room = L["floor"] if L["grind"] else 142
+            fall = (-L["vy"] + math.sqrt(max(0, L["vy"] ** 2 + 2 * G["GRAVITY"] * (room - L["y"])))) / G["GRAVITY"]
+            choices = [(G["AIR"], 0)] + [(G["BIG"], 1)] * 2
+            table, big = rng.choice(choices)
+            k = rng.choice(list(table))
+            spare = fall * 1000 - table[k][1]
+            if spare > (rng.gauss(90, human * 1.5) if human else 90):
+                s["keys"].append((s["t"], k))
+                if big:
+                    s["keys"].append((s["t"] + rng.uniform(60, 180), G["OPPOSITE"][k]))
+            s["next"] = s["t"] + 60
         return 0
+
+    def ground_bot(L):
+        """Sometimes tap or hold an arrow while rolling or grinding."""
+        if not tricks or L["air"] or s["keys"] or s["t"] < s.get("rest", 0) or rng.random() > 0.15:
+            return
+        k = rng.choice((24, 25, 26, 34))
+        hold = rng.choice((60, 700, 1300)) if k in (25, 34) else 60
+        s["keys"].append((s["t"], k))                  # a held key repeats like this
+        s["keys"] += [(s["t"] + ms, k) for ms in range(450, hold, 100)]
+        s["rest"] = s["t"] + hold + rng.choice((200, 500, 900))
 
     def get_key(mode):
         tick(CALL["key"], False)
@@ -215,10 +230,10 @@ def run(seed, passed=60, human=0, tricks=True, top=False, check=True, film=None,
                     raise TimeoutError
                 if s["t"] >= s.setdefault("again", s["t"] + 450):
                     s["again"] = s["t"] + 100
-                    return 25
+                    return 105
                 return 0
             s["t"] += 0 if held else 5          # skip through the menus
-            return 0 if s["quiet"] % (4000 if held else 300) else (45 if s["over"] else 25)
+            return 0 if s["quiet"] % (4000 if held else 300) else (45 if s["over"] else 105)
         L = f.f_locals
         if "# frame done" in LINES[f.f_lineno - 1] and s["frames"] != L["frames"]:
             s["frames"] = L["frames"]
@@ -231,9 +246,22 @@ def run(seed, passed=60, human=0, tricks=True, top=False, check=True, film=None,
             s["chain"] = max(s.get("chain", 0), L["chain"])
             if check:
                 compare(L)
-        if L["passed"] >= passed:
-            return 45
-        return bot(L)
+            if L["passed"] >= passed:
+                return 45
+            if script is not None and not s["keys"] and L["frames"] == 1:
+                s["keys"] = [(s["t"] + ms, key) for ms, key in script]
+            if script is not None and s["t"] - 5000 > 60000:
+                return 45
+            k = bot(L) if script is None else 0
+            if k:
+                s["keys"].clear()                      # letting go of the arrow
+                return k
+            if script is None:
+                ground_bot(L)
+            s["names"].add((L["trick"] or L["stunt"] or ("",))[0])
+        if s["keys"] and s["keys"][0][0] <= s["t"]:
+            return s["keys"].pop(0)[1]
+        return 0
 
     td = types.ModuleType("ti_draw")
     td.__dict__.update(set_color=set_color, draw_text=draw_text, clear=lambda: None)
@@ -258,10 +286,9 @@ def run(seed, passed=60, human=0, tricks=True, top=False, check=True, film=None,
     if top:
         src = src.replace("RAMP_FROM = 8 ", "RAMP_FROM = 0 ").replace("RAMP_TO = 60 ", "RAMP_TO = 1 ")
         assert src != SRC
-    G = {"__name__": "__main__", "print": lambda *a: s["printed"].append(a)}
-    wall = (184, 200, 224)
-    SKATERS = {n: cutout(PICS[n].crop((0, t, 32, t + 36)), wall) for n, t in
-               (("SKLOW", 12), ("SKROLL", 0), ("SKGRIND", 0), ("SKFLIP1", 12), ("SKFLIP2", 12), ("SKSPIN", 12), ("SKGRAB", 12))}
+    G = {"__name__": "__main__", "LOG": lambda what, n: log.append("%s %s" % (what, n)), "print": lambda *a: s["printed"].append(a)}
+    SKATERS = {n: cutout(p.crop((0, p.height - 36 - (12 if p.height == 60 else 0), 32, p.height - (12 if p.height == 60 else 0))), WALL)
+               for n, p in PICS.items() if p.width == 32 and n not in ("SKBAIL", "SKAIR")}
     try:
         exec(compile(src, "SKATE.py", "exec"), G)
     finally:
@@ -275,7 +302,7 @@ def job(a):
     kind, seed = a
     s = run(seed, passed=60 if kind != "human" else 120, human=55 if kind == "human" else 0, top=kind == "top",
             slow=1.4 if kind == "slow" else 1, check=kind != "human")
-    out = {k: s.get(k) for k in ("fps", "bad", "worst", "blink", "text", "passed", "points", "why", "most", "t", "coins", "chain")}
+    out = {k: s.get(k) for k in ("fps", "bad", "worst", "blink", "text", "passed", "points", "why", "most", "t", "coins", "chain", "names")}
     out["mid"] = statistics.median(s["dts"][1:])
     out["slow"] = sorted(s["dts"])[int(len(s["dts"]) * .95)]
     return out
@@ -295,6 +322,9 @@ def main():
             statistics.median(o["slow"] for o in ex), sum(o["passed"] >= 60 for o in ex), len(ex)))
         print("   frames with leftovers, wrong text, skater blinks:", tot, "most wrong pixels:", max(o["worst"] for o in ex))
         print("   coins and longest chain, middle run:", *[statistics.median(o[k] for o in ex) for k in ("coins", "chain")])
+        names = set().union(*[o["names"] for o in ex]) - {""}
+        print("   tricks landed on screen: %d of 15" % len(names))
+        fail |= len(names) < 15 and kind != "slow"
         w = max(ex, key=lambda o: o["worst"])
         if w["why"]:
             print("   worst:", w["why"])
