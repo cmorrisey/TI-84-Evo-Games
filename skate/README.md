@@ -30,4 +30,4 @@ Send `SKATE.py` and the 19 `.8xv2` pictures in `images`, the same way as [FLAPPY
 
 ## Test it on a computer
 
-`python3 skate/sim.py` (needs Pillow). The first version measured 32 frames per second on a real Evo. This one, with coins and graffiti, simulates at 30.
+`python3 skate/sim.py` (needs Pillow). The first version measured 32 frames per second on a real Evo. This one, with coins and graffiti, measured 35 on one run and simulates at 30. It varies with how much is on screen, and the game caps itself at 36.

@@ -28,6 +28,9 @@ So the fix was not faster code. It was a redesign: **draw the whole game in abou
 | FLAPPY, early version | 7 |
 | FLAPPY, redesigned with smooth scrolling | **28** |
 | SKATE, first version, built from those lessons | **32** |
+| SKATE, finished with coins, chains, and graffiti | **35** |
+
+*One run each. The number moves a little with how much is on screen.*
 
 SKATE started from the lessons FLAPPY taught, written down in a playbook, and ran smoothly the first time it touched the calculator.
 
