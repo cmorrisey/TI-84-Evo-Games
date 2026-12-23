@@ -2,7 +2,25 @@
 
 A one-button Flappy Bird style game for the calculator's built-in Python App.
 
-![Simulated screenshot](screenshot.png)
+![Simulated gameplay](preview.gif)
+
+*Simulated preview: the starting speed, then top speed.*
+
+## The short version
+
+The goal was smooth Flappy Bird on a graphing calculator. An early version ran at 7 frames per second. Timing each drawing command on the real calculator showed why: every one takes about 8 ms, no matter how small. So the game was redesigned around using as few commands as possible.
+
+| Version | How it draws | Measured on a real TI-84 Evo |
+|---|---|---|
+| Scrolling pipes made of rectangles | about 20 commands a frame | 7 FPS, visible flicker |
+| Pipes hold still, bird is a picture | about 3 commands a frame | 33 FPS |
+| Scrolling pipes, each pair is one picture | about 3 commands a frame | 28 FPS, no flicker |
+
+The difficulty was tuned with data too. Bots played the game in a simulator at different speeds, and the top speed was set below the point where even a near-perfect bot started to crash.
+
+## How it was built
+
+This was an AI-assisted project. I set the goals, tested each version on the calculator, collected the timings and video, and directed the gameplay, difficulty curve, and look. Claude Code wrote the code, the simulator, and the pixel art.
 
 ## Put it on the calculator
 
