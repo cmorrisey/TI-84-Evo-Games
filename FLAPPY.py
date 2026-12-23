@@ -8,7 +8,7 @@
 # Evo, whether it is one dot, a set_color or a big picture. So a frame
 # has to be about 3 calls, and pictures do all the work:
 #  - PIPEn is a whole pair of pipes. The gap is see-through, so it can
-#    slide over the bird without touching it. It carries 6 columns of
+#    slide over the bird without touching it. It carries 10 columns of
 #    sky on its right that paint over where it just was.
 #  - EDGEn is the left end of the same pipes, for sliding in at the
 #    right side. Nothing is ever drawn hanging off the screen, because
@@ -25,8 +25,10 @@ import time
 TITLE = "FLAPPY"
 GRAVITY = 375   # pull down, pixels/sec/sec
 FLAP = -150     # jump speed, pixels/sec
-SPEED = 95      # starting scroll speed, pixels/sec
-MAXSPEED = 108  # no more than 110, see LONGEST
+SPEED = 105     # scroll speed for the first RAMP_FROM points, pixels/sec
+MAXSPEED = 158  # top speed. From 165 on, one late flap is unrecoverable
+RAMP_FROM = 30  # score where it starts to speed up, a little each point
+RAMP_TO = 125   # score where it hits top speed and stays there
 FPS = 36        # frame rate cap
 # ------------------------------
 
@@ -34,17 +36,18 @@ FPS = 36        # frame rate cap
 SKY = (120, 200, 232)
 GY = 186        # top of the ground
 BW = 24         # bird size
-BH = 16
+BH = 20
 TRAIL = 12      # sky rows above or below the bird
 PW = 30         # pipe width
-PAD = 6         # sky columns behind a pipe
-EDGE = 12       # width of the EDGE pictures
-GAP = 82
-TOPS = (14, 33, 52, 71, 90)
+PAD = 10        # sky columns behind a pipe
+EDGE = 15       # width of the EDGE pictures
+GAP = 86
+TOPS = (12, 31, 50, 69, 88)
 
-GRASS = (104, 160, 40)
-DIRT = (224, 216, 168)
-BLACK = (0, 0, 0)
+GRASS = (152, 224, 168)
+DIRT = (255, 240, 220)
+INK = (88, 40, 72)     # text
+PINK = (255, 160, 200)
 WHITE = (255, 255, 255)
 BX = 70         # bird's left edge, it only moves up and down
 SPACE = 178     # pipe to pipe; two pipes then always cover the screen
@@ -156,7 +159,7 @@ def draw_scene(score, best):
   box(0, GY, 320, 4)
   col(DIRT)
   box(0, GY + 4, 320, 20)
-  col(BLACK)
+  col(INK)
   draw_text(8, 208, "Score " + str(score))
   draw_text(212, 208, "Best " + str(best))
   col(SKY)
@@ -207,6 +210,12 @@ def draw_pipe(x, old, n):
     if b > a:
       col(SKY)
       box(a, 0, b - a, GY)
+
+
+def speed_at(score):
+  # Flat, then a straight line up, then flat again.
+  n = min(max(score, RAMP_FROM), RAMP_TO) - RAMP_FROM
+  return SPEED + (MAXSPEED - SPEED) * n / (RAMP_TO - RAMP_FROM)
 
 
 def next_gap(n):
@@ -304,7 +313,7 @@ def play(best):
     if p[2] and p[0] + PW <= BX:
       p[2] = False
       score += 1
-      speed = min(MAXSPEED, SPEED + score)
+      speed = speed_at(score)
       jobs.append((68, score))
       if score > best:
         best = score
@@ -324,10 +333,10 @@ def play(best):
       elif j[2] == 1:
         col(DIRT)
         box(j[0], 191, 40, 16)
-        col(BLACK)
+        col(INK)
         jobs[0] = (j[0], j[1], 2)
       else:
-        col(BLACK)
+        col(INK)
         draw_text(j[0], 208, str(j[1]))
         jobs.pop(0)
     elif pen[0] != SKY:
@@ -337,11 +346,11 @@ def play(best):
 def panel(lines):
   h = len(lines) * 22 + 14
   y = 92 - h // 2
-  col(BLACK)
-  box(48, y - 2, 224, h + 4)
+  col(PINK)
+  box(46, y - 4, 228, h + 8)
   col(WHITE)
   box(50, y, 220, h)
-  col(BLACK)
+  col(INK)
   y += 24
   for s in lines:
     center(s, y)

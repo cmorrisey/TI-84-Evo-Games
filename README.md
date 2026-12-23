@@ -15,6 +15,10 @@ You need 14 files: `FLAPPY.py` and the 13 `.8xv2` pictures in the `images` folde
 
 If any pictures are missing, the game lists them and stops.
 
+## Speed
+
+The first 30 points scroll at a steady 105 pixels a second. From there it speeds up a little with every pipe, about 116 at 50 points and 127 at 70, until it reaches 158 at 125 points and stays there. Gap size never changes. The numbers are at the top of `FLAPPY.py`.
+
 ## Controls
 
 - Any key: flap (`enter` and up arrow are comfortable)
@@ -33,4 +37,4 @@ Here each pair of pipes is one picture with a see-through gap, and it carries a 
 
 ## Test it on a computer
 
-`python3 tests/sim.py` (needs Pillow) runs the real game against fake TI modules that use timings measured on a real Evo. It checks every finished frame pixel by pixel. The previous version ran at 33 frames per second on a real Evo; this scrolling version has only been simulated so far (31).
+`python3 tests/sim.py` (needs Pillow) runs the real game against fake TI modules that use timings measured on a real Evo. It checks every finished frame pixel by pixel. The scrolling version ran at 28 frames per second on a real Evo, and the simulator gives 27 to 28. The speed ramp and the chick have only been simulated so far.

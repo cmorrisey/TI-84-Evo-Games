@@ -12,44 +12,82 @@ import pathlib, sys
 HERE = pathlib.Path(__file__).resolve().parent
 SKY = (120, 200, 232)          # must match SKY in FLAPPY.py
 COLORS = {
-    ".": SKY, "k": (40, 32, 32), "y": (248, 204, 48), "o": (240, 160, 24),
-    "w": (248, 252, 248), "r": (240, 92, 40), "p": (248, 244, 184),
-    "g": (152, 152, 152), "d": (112, 112, 112),
+    ".": SKY, "k": (88, 56, 64), "y": (255, 224, 96), "o": (248, 184, 72),
+    "c": (255, 248, 208), "w": (255, 255, 255), "p": (255, 128, 152),
+    "r": (255, 136, 48), "d": (224, 96, 40), "f": (255, 244, 176),
 }
-# 24 x 16. The dots are sky, so the bird looks round.
-BODY = """
-.......kkkkkkkkk........
-.....kkyyyyyykwwkk......
-....kyyyyyyykwwwwwk.....
-...kyyyyyyyykwwwkwk.....
-..kyyyyyyyyykwwwkwk.....
-..kyyyyyyyyykwwwwwk.....
-.kyyyyyyyyyyykwwwk......
-.kyyyyyyyyyyyykkkkkkkk..
-.kyyyyyyyyyyykrrrrrrrrk.
-.kyyyyyyyyyykrkkkkkkkk..
-.kyyyyyyyyyyykrrrrrrrk..
-..kooyyyyyyyyykkkkkkk...
-..koooooyyyyyyyyyk......
-...kkooooooooookk.......
-.....kkkoooookk.........
-........kkkkk...........
+# The chick, 24 x 20. The dots are sky, so it looks round.
+OPEN = """
+.........k..k...........
+..........kk............
+..........yy............
+........kkkkkkkk........
+.....kkkyyyyyyyykkk.....
+kkk.kyyyyyyyyyyyyyyk....
+kffkkyyyykkyyyyyykkyk...
+kfffykyykwkkyyyykwkkyk..
+.kffykyykkkkyyyykkkkyk..
+.kkkkyyykkwkyyyykkwkyok.
+.kyyyyyyykkyyrryykkyyok.
+.kyyyyyyyyyyrrrryyyyyok.
+.kyyyypppyyyyddyyyypppk.
+.kyyyypppyyyyyyyyyyppok.
+..kyyyyyyyyycccccyyook..
+..koyyyyyycccccccccook..
+...koooyyccccccccccck...
+....koooccccccccccck....
+.....kkkcccccccckkk.....
+........kkkkkkkk........
 """
-WING_UP = {3: "kkkkkk", 4: "kppppppk", 5: "kpppppppk", 6: "kppppppk", 7: "kkkkkk"}
-WING_DOWN = {7: "kkkkkkk", 8: "kpppppppk", 9: "kppppppk", 10: "kpppppk", 11: "kkkkk"}
+HAPPY = """
+.........k..k...........
+..........kk............
+..........yy............
+........kkkkkkkk........
+.....kkkyyyyyyyykkk.....
+....kyyyyyyyyyyyyyyk....
+...kyyyyyyyyyyyyyyyyk...
+..kyyyyyyyyyyyyyyyyyyk..
+..kyyyyyykkyyyyyykkyyk..
+.kyyyyyykyykyyyykyykyok.
+.kyyyyyyyyyyyrryyyyyyok.
+.kykkkyyyyyyrrrryyyyyok.
+.kkfyykppyyyyddyyyypppk.
+.kfffykppyyyyyyyyyyppok.
+.kffkkyyyyyycccccyyook..
+.kkkyyyyyycccccccccook..
+...koooyyccccccccccck...
+....koooccccccccccck....
+.....kkkcccccccckkk.....
+........kkkkkkkk........
+"""
+CRASHED = """
+.........k..k...........
+..........kk............
+..........yy............
+........kkkkkkkk........
+.....kkkyyyyyyyykkk.....
+kkk.kyyyyyyyyyyyyyyk....
+kffkkyyyyyyyyyyyyyyyk...
+kfffykyykyyyyyyyyykyyk..
+.kffykyyykyyyyyyykyyyk..
+.kkkkyyyyykyyyyykyyyyok.
+.kyyyyyyykyyyrryykyyyok.
+.kyyyyyykyyyrrrryykyyok.
+.kyyyypppyyyyddyyyypppk.
+.kyyyypppyyyyyyyyyyppok.
+..kyyyyyyyyycccccyyook..
+..koyyyyyycccccccccook..
+...koooyyccccccccccck...
+....koooccccccccccck....
+.....kkkcccccccckkk.....
+........kkkkkkkk........
+"""
 
 
-def sprite(wing, left, swap=None):
-    rows = [list(r) for r in BODY.split()]
-    assert len(rows) == 16 and all(len(r) == 24 for r in rows), [len(r) for r in rows]
-    for y, bits in wing.items():
-        inset = (9 - len(bits)) // 2
-        for i, c in enumerate(bits):
-            rows[y][left + inset + i] = c
-    if swap:
-        rows = [[swap.get(c, c) for c in r] for r in rows]
-        for y, bits in ((2, "kwwwk"), (3, "wkwkw"), (4, "wwkww"), (5, "wkwkw")):
-            rows[y][13:18] = bits          # X for an eye
+def sprite(art):
+    rows = [list(r) for r in art.split()]
+    assert len(rows) == 20 and all(len(r) == 24 for r in rows), [len(r) for r in rows]
     return rows
 
 
@@ -154,18 +192,19 @@ def check(folder):
 
 # ---- pipes: these numbers must match FLAPPY.py ----
 GY, PW, LH = 186, 30, 12
-GAP = 82
-TOPS = (14, 33, 52, 71, 90)    # where the gap starts, one picture each
-PAD = 6                        # sky behind the pipe, wipes its own trail
-EDGE = 12                      # left part only, for sliding in at the right
+GAP = 86
+TOPS = (12, 31, 50, 69, 88)    # where the gap starts, one picture each
+PAD = 10                       # sky behind the pipe, wipes its own trail
+EDGE = 15                      # left part only, for sliding in at the right
 TRAIL = 12                     # sky above or below the bird, same idea
 PIPE_COLORS = {
-    " ": SKY, ".": SKY, "k": (24, 72, 32), "h": (168, 232, 112),
-    "b": (80, 192, 64), "s": (40, 144, 48), "H": (136, 208, 88), "B": (56, 168, 56), "S": (32, 120, 40),
+    " ": SKY, ".": SKY, "k": (136, 56, 96), "h": (255, 240, 248),
+    "b": (255, 160, 200), "s": (240, 112, 168), "H": (255, 255, 255), "B": (255, 208, 228), "S": (248, 160, 200),
 }
-# Every column from 6 to 22 is plain body, so a partly shown pipe looks right.
-BODY_ROW = "..khhh" + "b" * 17 + "ssss" + "k.."
-LIP_ROW = "kHHHH" + "B" * 20 + "SSSS" + "k"
+# Columns 5 to 22 are plain body, so a partly shown pipe looks right. EDGE
+# must stop inside them and reach at least PAD columns past the start.
+BODY_ROW = "..khh" + "b" * 18 + "ssss" + "k.."
+LIP_ROW = "kBHHB" + "B" * 20 + "SSSS" + "k"
 LINE_ROW = "k" * PW
 
 
@@ -198,11 +237,10 @@ def main():
     out = HERE.parent / "images"
     for f in out.glob("*.8xv2"):
         f.unlink()
-    grey = {"y": "g", "o": "d", "p": "w", "r": "d"}
     sky = [["."] * 24 for _ in range(TRAIL)]
-    save(out, "BIRDFALL", sky + sprite(WING_UP, 2), COLORS)
-    save(out, "BIRDRISE", sprite(WING_DOWN, 2) + sky, COLORS)
-    save(out, "BIRDKO", sprite(WING_DOWN, 2, grey), COLORS)
+    save(out, "BIRDFALL", sky + sprite(OPEN), COLORS)
+    save(out, "BIRDRISE", sprite(HAPPY) + sky, COLORS)
+    save(out, "BIRDKO", sprite(CRASHED), COLORS)
     for n, top in enumerate(TOPS):
         save(out, "PIPE%d" % n, pipe(top, PW), PIPE_COLORS, True)
         save(out, "EDGE%d" % n, pipe(top, EDGE), PIPE_COLORS, True)
