@@ -6,6 +6,8 @@ A one-button Flappy Bird style game for the calculator's built-in Python App.
 
 *Simulated preview: the starting speed, then top speed.*
 
+Also in this repo: [SKATE](skate/), a skateboarding game built with what this one taught us.
+
 ## The short version
 
 The goal was smooth Flappy Bird on a graphing calculator. An early version ran at 7 frames per second. Timing each drawing command on the real calculator showed why: every one takes about 8 ms, no matter how small. So the game was redesigned around using as few commands as possible.

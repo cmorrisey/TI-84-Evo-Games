@@ -98,13 +98,10 @@ What each round taught us:
 - **FLAPPY** spends about 90% of each frame waiting on 3 drawing commands. Its game logic barely registers.
 - So there is little frame rate left to win, but **plenty of room for smarter game logic**: physics, combos, level generation, enemies that think.
 
-## Next: skateboard game (starting idea, not built)
+## Second game: SKATE
 
-An endless street skater that fits the 3-mover budget:
+[`skate/`](skate/) was built from this playbook: one skater picture, one picture per obstacle, tap controls, and trick combos that are pure logic. It simulates at 30 FPS. Not yet run on a real Evo. New things it adds:
 
-- **Skater:** stays at one x, like the bird. One picture per pose.
-- **Obstacles:** at most two on screen, each one picture with its own eraser strip.
-- **Rails to grind:** long and plain in the middle, so only the ends need drawing.
-- **Controls, all taps:** one key to ollie, other keys in the air pick a trick. Land mid-trick and you bail.
-- **Score:** tricks multiply until you land. That is pure logic, so it is nearly free.
-- **Reuse from FLAPPY:** clock, tap handling, score drawing, pictures, saving, speed ramp, simulator.
+- **A smarter eraser.** `eraser()` in `skate/make_images.py` puts background only just right of each painted pixel, so an oddly shaped obstacle wipes its trail without touching what is beside it.
+- **Two kinds of jump picture.** In open air the picture has background above and below. Near the ground it has background above only, so it never paints over the street.
+- **Still scenery.** The skyline is drawn once and the action happens in front of a plain wall.
